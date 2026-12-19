@@ -307,6 +307,12 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
             k["missed"].append(f"{r['pack']} {r['criterion'] or ''}".strip())
     res["injected_errors"] = by_kind
     res["spot_check"] = spot_check_summary(spot_check_states or [])
+    if live_llm is not None:
+        res["backend"] = getattr(live_llm, "backend", "unknown")
+        seen = sorted(getattr(live_llm, "models_seen", set()) or {c.get("model") for c in live_llm.calls if c.get("model")})
+        res["models"] = seen
+        res["model_calls"] = len(live_llm.calls)
+        res["cached_calls"] = sum(1 for c in live_llm.calls if c.get("cached"))
     return res
 
 
@@ -324,6 +330,9 @@ def render_report(res: dict) -> str:
               "answer key, so every number below is perfect by construction and says nothing about how well "
               "a real model performs. Do not publish it.", ""]
     else:
+        L += [f"Backend: **{res.get('backend', 'unknown')}**. Model(s) actually used: "
+              f"**{', '.join(res.get('models') or ['unknown'])}**. Model calls: {res.get('model_calls', '?')} "
+              f"({res.get('cached_calls', 0)} served from cache).", ""]
         L += [f"Live run on {res['as_of']}. Challenger model checks: "
               f"{'on' if res['challenger_model_checks'] else 'off (code checks only)'}. Prompt versions: "
               f"agents `{agents.PROMPT_VERSION}`, challenger `{challenger.PROMPT_VERSION}`.", ""]

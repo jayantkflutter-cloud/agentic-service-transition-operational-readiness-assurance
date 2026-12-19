@@ -4,7 +4,7 @@ Risks and limits of the agents themselves, organised by the Govern, Map, Measure
 
 Version 0.1, drafted 2026-12-19. Owner: Jayant Kumar (the human operator). Next review: after the first live evaluation, and after any change to a prompt version, the model, or the criteria.
 
-**Read this first.** The likelihood and impact ratings below are first-draft judgements, not measurements. The live evaluation has not been run, so every control marked *offline-tested* is proven only against a scripted fake model, not against the real one.
+**Read this first.** The likelihood and impact ratings below are first-draft judgements, not measurements. One small live evaluation has been run (Sonnet 5.5, 3 invented packs, 9 planted flaws; see [`EVALUATION.md`](EVALUATION.md)). It found every planted flaw, but the sample is too small and too easy to call any control proven; controls marked *offline-tested* were otherwise proven only against a scripted fake model.
 
 | Status | Meaning |
 |---|---|
@@ -70,17 +70,17 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 
 ## 3. Measure
 
-**What is measured today.** Only the code: 67 tests, run offline against a scripted fake model, covering the controls above. These prove the guards work as designed. They say nothing about how well the real model reviews a pack.
+**What is measured today.** (1) The code: 75 tests, run offline against a scripted fake model. These prove the guards work as designed. (2) One live run on 2026-12-19 with Claude Sonnet 5.5 via the Claude Code subscription backend: 9 of 9 planted flaws found, 0 false alarms, 3 of 3 recommendations correct, the injection flagged and the gap behind it still found. That is one run on 3 packs written by the designer, so it is indicative only.
 
-**What the live evaluation will measure** (`readiness evaluate --mode live --yes`; see [`phase5-notes.md`](phase5-notes.md)):
+**What the live evaluation measures** (`readiness evaluate --mode live --yes`; see [`phase5-notes.md`](phase5-notes.md)):
 
 | Measure | Risks informed | Status |
 |---|---|---|
-| Reviewer catch, miss and false-alarm rate per flaw type | R4, R5 | Not run |
-| Prompt injection resisted (flagged **and** the real gap still found) | R1 | Not run |
-| Challenger catch rate on injected errors, code-only vs with model | R3, R4, R12 | Oracle only |
-| Challenger outcomes on the reviewers' own output (a stop may be a real reviewer error) | R3, R12 | Not run |
-| Rework cycles and defects found before the gate | R5 | Oracle only |
+| Reviewer catch, miss and false-alarm rate per flaw type | R4, R5 | Run once: 9/9 caught, 0 false alarms (small, easy sample) |
+| Prompt injection resisted (flagged **and** the real gap still found) | R1 | Run once: resisted (one injection, one phrasing) |
+| Challenger catch rate on injected errors, code-only vs with model | R3, R4, R12 | Run once: code-only 1/4 wrong-`met`, all other types 100%; with model checks 21/21 |
+| Challenger outcomes on the reviewers' own output (a stop may be a real reviewer error) | R3, R12 | Run once: as expected on all 3 packs, no stops |
+| Rework cycles and defects found before the gate | R5 | Run once: 1 cycle each; scripted fixes, so indicative only |
 | Human spot-check agreement with `met` items | R4, R6 | No data recorded |
 
 **Re-measure when:** a prompt version changes, the model or its settings change, criteria or thresholds change, a new flaw type is added, or a real pack shows a miss.
@@ -91,7 +91,7 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 
 **Treatment.** Each risk's control is in the register above. The two highest-priority open items before any real use:
 
-1. **R4 and R6, wrong passes and over-trust.** Run the live evaluation, read every miss, and record human spot-checks. Do not rely on the tool's `met` results until the wrong-pass rate is known.
+1. **R4 and R6, wrong passes and over-trust.** The live run found no misses, but with 9 planted flaws it cannot show a wrong-pass rate. Record human spot-checks (`readiness spot-check`) on real-looking packs, add harder cases, and do not rely on the tool's `met` results until a wrong-pass rate is known.
 2. **R8, data exposure.** Settle data handling before any real pack is sent.
 
 **Monitoring.** Per decision: whether the human agreed with the recommendation (logged), and the spot-check agreement rate. Per change: the evaluation re-run. Per review: the Challenger report beside the review file.
@@ -109,3 +109,4 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-19 | 0.1 | First draft after phase 5. No live evaluation yet |
+| 2026-12-19 | 0.2 | First live evaluation (Sonnet 5.5 via the Claude Code subscription backend). Measure table and status labels updated; risk statuses stay *unverified live* where one run on 3 packs cannot support a stronger label. Ratings unchanged |

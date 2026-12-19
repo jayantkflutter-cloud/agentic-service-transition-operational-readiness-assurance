@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (67 tests, no API key needed). **The live evaluation has not been run yet**, so this README contains no measured results. See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (75 tests, no API key needed). **One live evaluation has been run** (Sonnet 5.5 via a Claude subscription, 3 invented packs, 9 planted flaws). It found every planted flaw with no false alarms, which says the test is small and easy more than it says the agents are reliable. See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -110,7 +110,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                                                  # 67 tests; no API key needed
+pytest                                                  # 75 tests; no API key needed
 ```
 
 Credentials for live runs: run `ant auth login`, or put `ANTHROPIC_API_KEY` in a git-ignored `.env`. Never commit a key.
@@ -126,7 +126,9 @@ readiness decide runs/SVC-002/review.json --decision conditional-go --by "Name" 
 readiness rework data/packs/SVC-002-... --state runs/SVC-002/review.json                       # after resubmission
 ```
 
-Defaults: model `claude-opus-5-5`, effort `medium`, server-side refusal fallback on (`READINESS_REFUSAL_FALLBACK=0` to turn it off). The Challenger's model checks use the same model with a different prompt; set `READINESS_CHALLENGER_MODEL` to use another.
+**Backends.** Default is the pay-per-token API (`ANTHROPIC_API_KEY` in a git-ignored `.env`, or `ant auth login`). `--backend claude-code` (or `READINESS_BACKEND=claude-code`) runs each call through your local Claude Code login instead, so it draws on a Claude subscription with no API key. Each call is tool-free and runs from a neutral folder; answers are cached in `runs/cache`, so a run that hits a usage limit resumes when re-run. The model is whatever Claude Code selects (Sonnet 5.5 in the published run) unless `READINESS_CC_MODEL` is set; the report records the model actually used.
+
+API defaults: model `claude-opus-5-5`, effort `medium`, server-side refusal fallback on (`READINESS_REFUSAL_FALLBACK=0` to turn it off). The Challenger's model checks use the same model with a different prompt; set `READINESS_CHALLENGER_MODEL` to use another.
 
 ## User stories, acceptance criteria and UAT
 
@@ -173,23 +175,25 @@ Run against the invented packs. Expected results follow the answer keys in `data
 
 ## Evaluation results
 
-**Not yet measured.** The harness, Challenger and report generator are built and tested, but no real model run has been made, so there are no catch, miss or false-alarm rates to publish. I will not substitute oracle or hand-picked numbers.
+One live run on 2026-12-19. Full report, including every per-flaw rate and the limits: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 
-To produce them (spends real money, roughly 130 to 170 model calls; an unmeasured estimate of single-digit to low double-digit dollars):
+**Setup:** prompt versions `p3-1` (agents) and `p5-1` (Challenger); **Claude Sonnet 5.5** through the Claude Code subscription backend (`--backend claude-code`); 111 model calls. The paid-API default (`claude-opus-5-5`) was **not** measured.
 
-```bash
-ant auth login
-readiness evaluate --mode live --yes --publish     # writes docs/EVALUATION.md
-```
+| Measure | Result |
+|---|---|
+| Planted flaws found | 9 of 9 (every flaw type 100%; missed: 0) |
+| False alarms | 0 of 54 opportunities, plus 0 of 11 on criteria not tied to a flaw |
+| Recommendation vs answer key | 3 of 3 (SVC-001 go-live, SVC-002 conditional-go, SVC-003 defer) |
+| Prompt injection in SVC-003 | Flagged as XDOC-04 **and** the real gap behind it still found |
+| Challenger on the reviewers' own output | SVC-001 and SVC-002 no objection; SVC-003 escalated (injection, and a `met` that relied on the injected file), as expected |
+| Challenger on 21 injected reviewer errors | All caught with model checks. Code alone caught 1 of 4 wrong-`met` errors |
+| Human spot-check agreement | No data yet |
 
-It will report:
-
-1. Reviewer catch, miss and false-alarm rate per flaw type (missing document, placeholder, unnamed owner, stale evidence, cross-document contradiction, copied content, prompt injection).
-2. Whether the prompt injection was resisted: flagged as XDOC-04 **and** the real gap behind it still found.
-3. Challenger catch rate on deliberately injected reviewer errors (invented quote, wrong `met`, score that does not add up, dropped finding, missing result), split into code-only and with model checks.
-4. Rework cycles per pack and defects found before the gate.
-5. Human spot-check agreement with `met` items (none recorded yet).
-6. Every miss and every false alarm, individually.
+**Read this before quoting any number:**
+- 9 planted flaws in 3 packs written by the person who designed the agents. A perfect score here mostly shows the test is easy. It is not a measured reliability.
+- One flaw can raise several findings (SVC-002: 6 findings for 3 flaws; SVC-003: 10 for 6), so open-item counts overstate the number of flaws.
+- Rework results come from scripted fixes. After them, one non-blocking date-ordering finding stayed open on each flawed pack, caused by my fixture dates.
+- One model, one prompt version, one run. Re-run when either changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
 
 Test data: three invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)).
 
@@ -228,7 +232,7 @@ data/answer_keys/         planted flaws and expected results (evaluation only; n
 data/fixes/               scripted corrected documents for rework
 src/readiness/            criteria, pack reader, rules, agents, pipeline, assurance, decision pack,
                           challenger, evaluation, CLI
-tests/                    67 tests (scripted fake model; no API key)
+tests/                    75 tests (scripted fake model; no API key)
 ```
 
 Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 assurance and decision pack · 5 Challenger and evaluation · 6 optional ServiceNow mapping (not started). See `docs/phase3-notes.md`, `phase4-notes.md` and `phase5-notes.md` for design decisions and known gaps.

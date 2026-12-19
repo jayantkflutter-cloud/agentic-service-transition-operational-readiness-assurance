@@ -297,10 +297,13 @@ def test_spot_check_recording_and_summary(tmp_path):
 
 
 def test_cli_guards(capsys):
+    report = evaluation.ROOT / "docs" / "EVALUATION.md"
+    before = report.read_bytes() if report.exists() else None
     assert cli.main(["evaluate", "--mode", "live"]) == 2                    # refuses without --yes
     assert "Nothing was sent" in capsys.readouterr().err
     assert cli.main(["evaluate", "--mode", "oracle", "--publish"]) == 2     # oracle numbers are never published
-    assert not (evaluation.ROOT / "docs" / "EVALUATION.md").exists()
+    after = report.read_bytes() if report.exists() else None
+    assert after == before                                                  # a refused publish never touches the report
 
 
 def test_dotenv_loader_sets_missing_vars_only_and_ignores_noise(tmp_path, monkeypatch):
@@ -326,3 +329,74 @@ def test_dotenv_loader_tolerates_a_byte_order_mark(tmp_path, monkeypatch):
     cli.load_dotenv(env)
     import os
     assert os.environ.pop("READINESS_TEST_BOM") == "ok"
+
+
+# ---------------------------------------------------------------- Claude Code (subscription) backend
+
+import json as _json
+import subprocess as _sp
+
+from readiness import llm as llm_mod
+
+
+def _cc_reply(data, **extra):
+    body = {"is_error": False, "stop_reason": "end_turn", "structured_output": data,
+            "modelUsage": {"claude-sonnet-5-5": {}}, "usage": {"input_tokens": 5, "output_tokens": 7},
+            "session_id": "s1", **extra}
+    return _sp.CompletedProcess([], 0, stdout=_json.dumps(body), stderr="")
+
+
+def _cc(monkeypatch, tmp_path, reply):
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append((cmd, kw))
+        return reply(cmd, kw) if callable(reply) else reply
+
+    monkeypatch.setattr(llm_mod.shutil, "which", lambda _: "claude")
+    monkeypatch.setattr(llm_mod.subprocess, "run", fake_run)
+    return llm_mod.ClaudeCodeLLM(cache_dir=tmp_path / "cache"), seen
+
+
+def test_claude_code_backend_is_isolated_and_tool_free(monkeypatch, tmp_path):
+    m, seen = _cc(monkeypatch, tmp_path, _cc_reply({"ok": True}))
+    assert m.complete_json(agent="a", prompt_version="v", system="SYS", user="USER", schema={"type": "object"}) == {"ok": True}
+    cmd, kw = seen[0]
+    assert cmd[cmd.index("--tools") + 1] == ""                        # no tools at all
+    for flag in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "-p"):
+        assert flag in cmd
+    assert "--bare" not in cmd                                         # bare mode would refuse subscription login
+    assert "--system-prompt-file" in cmd and kw["input"] == "USER"     # prompt on stdin, not the command line
+    assert "Projects" not in kw["cwd"] and "service-readiness" not in kw["cwd"]   # neutral folder: no CLAUDE.md
+    assert m.model == "claude-sonnet-5-5" and m.calls[0]["backend"].startswith("claude-code")
+
+
+def test_claude_code_backend_caches_so_a_rerun_resumes(monkeypatch, tmp_path):
+    m, seen = _cc(monkeypatch, tmp_path, _cc_reply({"n": 1}))
+    kw = dict(agent="a", prompt_version="v", system="S", user="U", schema={"type": "object"})
+    assert m.complete_json(**kw) == {"n": 1} and m.complete_json(**kw) == {"n": 1}
+    assert len(seen) == 1 and [c["cached"] for c in m.calls] == [False, True]
+    m.complete_json(**{**kw, "user": "different prompt"})              # new prompt: not cached
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("reply, exc", [
+    (_sp.CompletedProcess([], 1, stdout="not json", stderr="boom"), llm_mod.LLMError),
+    (_cc_reply(None), llm_mod.LLMError),                              # no structured output
+    (_cc_reply({"x": 1}, is_error=True, result="usage limit reached"), llm_mod.LLMError),
+    (_cc_reply({"x": 1}, stop_reason="refusal"), llm_mod.LLMRefusal),
+])
+def test_claude_code_backend_fails_loudly_and_caches_nothing(monkeypatch, tmp_path, reply, exc):
+    m, _ = _cc(monkeypatch, tmp_path, reply)
+    with pytest.raises(exc):
+        m.complete_json(agent="a", prompt_version="v", system="S", user="U", schema={})
+    assert not list((tmp_path / "cache").glob("*.json"))
+
+
+def test_backend_selection_is_explicit(monkeypatch):
+    monkeypatch.setattr(llm_mod.shutil, "which", lambda _: "claude")
+    monkeypatch.setenv("READINESS_BACKEND", "claude-code")
+    assert isinstance(llm_mod.make_llm(), llm_mod.ClaudeCodeLLM)
+    monkeypatch.setenv("READINESS_BACKEND", "nonsense")
+    with pytest.raises(llm_mod.LLMError):
+        llm_mod.make_llm()

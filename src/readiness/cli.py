@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import agents, assurance, challenger, decision, evaluation, pipeline
 from .criteria import TIERS
-from .llm import AnthropicLLM
+from .llm import make_llm
 from .pack import PackReader
 
 
@@ -37,7 +37,7 @@ def _today(s: str | None) -> date:
 
 
 def _cmd_intake(a: argparse.Namespace) -> int:
-    rec = agents.intake(PackReader(a.pack), AnthropicLLM())
+    rec = agents.intake(PackReader(a.pack), make_llm())
     print(json.dumps(rec, indent=2))
     print("\nThis is a recommendation only. Confirm it with:  readiness review PACK --tier <tier>",
           file=sys.stderr)
@@ -45,7 +45,7 @@ def _cmd_intake(a: argparse.Namespace) -> int:
 
 
 def _cmd_review(a: argparse.Namespace) -> int:
-    llm = AnthropicLLM()
+    llm = make_llm()
     pack = PackReader(a.pack)
     rec = None
     if a.tier:
@@ -63,7 +63,7 @@ def _cmd_review(a: argparse.Namespace) -> int:
 
 def _cmd_rework(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
-    state = pipeline.rework(state, a.pack, AnthropicLLM(), _today(a.as_of))
+    state = pipeline.rework(state, a.pack, make_llm(), _today(a.as_of))
     pipeline.save_state(state, a.state)
     _summary(state)
     return 0
@@ -71,7 +71,7 @@ def _cmd_rework(a: argparse.Namespace) -> int:
 
 def _cmd_decision_pack(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
-    llm = None if a.no_narrative else AnthropicLLM()
+    llm = None if a.no_narrative else make_llm()
     report_path = Path(a.state).parent / "challenger-report.json"
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
     d = decision.build(state, PackReader(state["pack"]), _today(a.as_of), llm, report)
@@ -109,7 +109,7 @@ def _cmd_challenge(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
     llm = None
     if not a.no_model:
-        llm = AnthropicLLM(model=os.environ.get("READINESS_CHALLENGER_MODEL"))
+        llm = make_llm("READINESS_CHALLENGER_MODEL")
     report = challenger.run(state, PackReader(state["pack"]), llm, a.sample)
     out = Path(a.state).parent / "challenger-report.json"
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")  # separate from review.json
@@ -135,10 +135,14 @@ def _cmd_evaluate(a: argparse.Namespace) -> int:
     states = sorted(Path("runs").glob("*/review.json"))
     if a.mode == "live":
         if not a.yes:
-            print("Live evaluation makes roughly 130 to 170 model calls on the configured model and "
-                  "spends real money.\nRe-run with --yes to proceed. Nothing was sent.", file=sys.stderr)
+            sub = os.environ.get("READINESS_BACKEND", "api").startswith("claude")
+            print("Live evaluation makes roughly 130 to 170 model calls. "
+                  + ("They draw on your Claude subscription usage (no extra charge, but they may hit "
+                     "usage limits; completed calls are cached so a re-run resumes)."
+                     if sub else "On the API backend this spends real money.")
+                  + "\nRe-run with --yes to proceed. Nothing was sent.", file=sys.stderr)
             return 2
-        llm = AnthropicLLM()
+        llm = make_llm()
     else:
         llm = None
         if a.publish:
@@ -182,6 +186,9 @@ def _summary(state: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     p = argparse.ArgumentParser(prog="readiness", description=__doc__)
+    p.add_argument("--backend", choices=("api", "claude-code"),
+                   help="api = pay-per-token API key (default); claude-code = your Claude subscription "
+                        "via the local `claude` command. Also settable with READINESS_BACKEND.")
     sub = p.add_subparsers(required=True)
 
     s = sub.add_parser("intake", help="recommend a risk tier (a human confirms it)")
@@ -258,6 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=_cmd_evaluate)
 
     a = p.parse_args(argv)
+    if a.backend:
+        os.environ["READINESS_BACKEND"] = a.backend
     return a.fn(a)
 
 
