@@ -1,5 +1,8 @@
 ﻿.env
 .env.*
 __pycache__/
+*.egg-info/
 .venv/
 node_modules/
+.pytest_cache/
+runs/

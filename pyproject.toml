@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "readiness"
+version = "0.3.0"
+description = "Recommend-only agents that vet a service handover pack before a human decides go-live, conditional-go or defer. Personal portfolio project, invented data only."
+requires-python = ">=3.10"
+dependencies = ["anthropic>=2.23.0"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+readiness = "readiness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
