@@ -103,7 +103,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 | Assurance Challenger | Quote and rule checks are deterministic code, because a model checking a model shares many of the same blind spots. Model checks only escalate. It writes its own report and never edits the review | Maker-checker; ISO/IEC 42001 internal audit |
 | Human spot-check sampling | The decision pack lists a seeded sample of `met` items to audit by hand; `readiness spot-check` records agreement | NIST AI RMF Manage |
 | Audit trail | Each review records model, prompt version, prompt hash, token counts, request id, findings, challenge results, risk acceptances and decisions | ISO/IEC 20000-1 documented information |
-| Agent risk register | Known limits and gaps are listed in the phase notes under `docs/` and in [Limits](#limits). A formal Govern/Map/Measure/Manage write-up is still to be written | NIST AI RMF |
+| Agent risk register | [`docs/AGENT_RISK_REGISTER.md`](docs/AGENT_RISK_REGISTER.md): 14 risks with controls, status (offline-tested, unverified live, open) and residual risk, in Govern, Map, Measure, Manage form. Ratings are first-draft judgements | NIST AI RMF |
 
 ## Quick start
 
@@ -221,7 +221,8 @@ Further limits, to be repeated alongside any published results:
 
 ```
 CLAUDE.md                 project rules
-docs/                     plan, criteria, tiers, process map, RACI, autonomy statement, phase notes
+docs/                     plan, criteria, tiers, process map, RACI, autonomy statement,
+                          agent risk register, phase notes
 data/packs/               three invented handover packs (what agents may read)
 data/answer_keys/         planted flaws and expected results (evaluation only; never given to agents)
 data/fixes/               scripted corrected documents for rework
