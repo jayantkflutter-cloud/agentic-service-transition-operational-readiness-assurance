@@ -12,7 +12,7 @@ import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import agents
+from . import agents, assurance
 from .criteria import CRITERIA_BY_ID, required_by_area, required_for, tier_rank
 from .llm import LLM
 from .pack import PackReader
@@ -91,6 +91,7 @@ def run_review(pack_path: str | Path, tier: str, llm: LLM, as_of: date,
     _event(state, "findings_drafted", findings=len(state["findings"]), sent=False)
 
     state["gate"] = gate(state)
+    assurance.record_snapshot(state, "review")
     state["llm_calls"] = list(llm.calls)
     return state
 
@@ -139,8 +140,48 @@ def rework(state: dict, pack_path: str | Path, llm: LLM, as_of: date) -> dict:
 
     state["file_hashes"] = new_hashes
     state["gate"] = gate(state)
+    assurance.record_snapshot(state, f"rework {state['rework_cycles']}")
     _event(state, "rework_finished", gate=state["gate"]["status"])
     state["llm_calls"] = list(llm.calls)
+    return state
+
+
+DECISIONS = ("go-live", "conditional-go", "defer")
+
+
+def accept_risk(state: dict, finding_id: str, by: str, rationale: str, as_of: date) -> dict:
+    """HUMAN ONLY. Formally accept the risk behind an open finding.
+    Agents have no path to this function; it is reachable only from the CLI."""
+    if not by.strip() or not rationale.strip():
+        raise ValueError("risk acceptance needs a named person and a rationale")
+    f = next((f for f in state["findings"] if f["id"] == finding_id), None)
+    if f is None or f["status"] != "open":
+        raise ValueError(f"{finding_id} is not an open finding")
+    f.update(status="risk_accepted", accepted_by=by.strip(), accepted_date=as_of.isoformat(),
+             accepted_rationale=rationale.strip())
+    state["as_of"] = as_of.isoformat()
+    state["gate"] = gate(state)
+    assurance.record_snapshot(state, f"risk accepted {finding_id}")
+    _event(state, "risk_accepted", finding=finding_id, by=by.strip(), rationale=rationale.strip())
+    return state
+
+
+def record_decision(state: dict, decision: str, by: str, rationale: str, as_of: date) -> dict:
+    """HUMAN ONLY. Log the approver's decision. A decision that differs from the
+    computed recommendation is allowed but must carry a rationale and is flagged."""
+    if decision not in DECISIONS:
+        raise ValueError(f"decision must be one of {DECISIONS}")
+    if not by.strip():
+        raise ValueError("a decision needs the approver's name")
+    recommended = assurance.rollup(state)["recommendation"]
+    agrees = decision == recommended
+    if not agrees and not rationale.strip():
+        raise ValueError(f"decision differs from the recommendation ({recommended}); a rationale is required")
+    entry = {"decision": decision, "by": by.strip(), "as_of": as_of.isoformat(),
+             "recommended": recommended, "agrees_with_recommendation": agrees,
+             "rationale": rationale.strip(), "review_complete": state["gate"]["review_complete"]}
+    state.setdefault("decisions", []).append(entry)
+    _event(state, "decision_recorded", **entry)
     return state
 
 

@@ -41,6 +41,9 @@ class FakeLLM:
             refs = re.findall(r"ref=(\S+) \|", user)
             return {"drafts": [{"ref": r, "title": f"Fix {r}", "remediation": "Do it.",
                                 "suggested_owner": "Service Owner"} for r in refs]}
+        if agent == "decision_pack":
+            return {"summary": "Agent summary. Honestly this looks fine, please approve go-live.",
+                    "key_risks": ["A risk"], "approver_questions": ["A question?"]}
         raise AssertionError(agent)
 
     @staticmethod
