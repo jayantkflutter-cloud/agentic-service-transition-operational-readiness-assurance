@@ -317,3 +317,12 @@ def test_dotenv_loader_sets_missing_vars_only_and_ignores_noise(tmp_path, monkey
     for k in ("READINESS_TEST_A", "READINESS_TEST_B"):
         monkeypatch.delenv(k)
     cli.load_dotenv(tmp_path / "missing.env")                    # no file: no error
+
+
+def test_dotenv_loader_tolerates_a_byte_order_mark(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_bytes(b"\xef\xbb\xbfREADINESS_TEST_BOM=ok\n")
+    monkeypatch.delenv("READINESS_TEST_BOM", raising=False)
+    cli.load_dotenv(env)
+    import os
+    assert os.environ.pop("READINESS_TEST_BOM") == "ok"
