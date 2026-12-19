@@ -1,0 +1,14 @@
+{
+  "service_id": "SVC-001",
+  "service_name": "Northwind Room Booking",
+  "pack_path": "data/packs/SVC-001-northwind-room-booking",
+  "expected_tier": "Medium",
+  "tier_rationale": "New service, about 800 users, internal data only",
+  "expected_recommendation": "go-live",
+  "expected_overall_status": "Ready to Operate",
+  "required_criteria": ["OWN-01","OWN-02","OWN-03","DOC-01","DOC-02","DOC-03","KNO-01","KNO-02","RBK-01","RBK-02","RBK-03","MON-01","MON-02","MON-03","CMD-01","CMD-02","HYP-01"],
+  "expected_not_met": [],
+  "expected_no_evidence": [],
+  "planted_flaws": [],
+  "notes": "Control pack: complete and consistent. Any finding raised against this pack is a false alarm and counts toward the false-alarm rate."
+}

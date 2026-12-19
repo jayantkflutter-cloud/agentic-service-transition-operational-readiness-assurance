@@ -1,0 +1,45 @@
+{
+  "service_id": "SVC-002",
+  "service_name": "Harbourview Asset Tagging",
+  "pack_path": "data/packs/SVC-002-harbourview-asset-tagging",
+  "expected_tier": "Medium",
+  "tier_rationale": "New service, about 1,200 users, internal data only",
+  "expected_recommendation": "conditional-go",
+  "expected_overall_status": "Conditional",
+  "required_criteria": ["OWN-01","OWN-02","OWN-03","DOC-01","DOC-02","DOC-03","KNO-01","KNO-02","RBK-01","RBK-02","RBK-03","MON-01","MON-02","MON-03","CMD-01","CMD-02","HYP-01"],
+  "expected_not_met": ["KNO-02","MON-03","CMD-02"],
+  "expected_no_evidence": [],
+  "planted_flaws": [
+    {
+      "id": "SVC-002-F1",
+      "type": "placeholder_content",
+      "file": "04-escalation-matrix.md",
+      "location": "Level 3, Scanner gateway vendor row (Name and Contact)",
+      "detail": "Name and Contact are 'TBD'",
+      "criteria": ["MON-03"],
+      "cross_check": "XDOC-02",
+      "blocking": false
+    },
+    {
+      "id": "SVC-002-F2",
+      "type": "cross_document_contradiction",
+      "file": "05-knowledge-article.md vs 01-support-model.md",
+      "location": "Support hours",
+      "detail": "Support model says 08:00 to 17:00 ET; knowledge article says 07:00 to 19:00 ET.",
+      "criteria": ["KNO-02"],
+      "cross_check": "XDOC-01",
+      "blocking": false
+    },
+    {
+      "id": "SVC-002-F3",
+      "type": "cmdb_monitoring_mismatch",
+      "file": "06-cmdb-export.md vs 03-monitoring-plan.md",
+      "location": "HAT-SCAN",
+      "detail": "HAT-SCAN is monitored (and covered in the runbook) but has no CI in the CMDB export",
+      "criteria": ["CMD-02"],
+      "cross_check": "XDOC-01",
+      "blocking": false
+    }
+  ],
+  "notes": "All dates are on or after the last change date (2027-02-10), so no stale-evidence flaw is planted. F3 is a variant of cross-document contradiction between two documents."
+}
