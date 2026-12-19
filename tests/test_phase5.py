@@ -301,3 +301,19 @@ def test_cli_guards(capsys):
     assert "Nothing was sent" in capsys.readouterr().err
     assert cli.main(["evaluate", "--mode", "oracle", "--publish"]) == 2     # oracle numbers are never published
     assert not (evaluation.ROOT / "docs" / "EVALUATION.md").exists()
+
+
+def test_dotenv_loader_sets_missing_vars_only_and_ignores_noise(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text('# comment\n\nREADINESS_TEST_A="from-file"\nexport READINESS_TEST_B=b-file\n'
+                   'READINESS_TEST_C=from-file\nnot a line\n', encoding="utf-8")
+    monkeypatch.delenv("READINESS_TEST_A", raising=False)
+    monkeypatch.delenv("READINESS_TEST_B", raising=False)
+    monkeypatch.setenv("READINESS_TEST_C", "already-set")
+    cli.load_dotenv(env)
+    import os
+    assert os.environ["READINESS_TEST_A"] == "from-file" and os.environ["READINESS_TEST_B"] == "b-file"
+    assert os.environ["READINESS_TEST_C"] == "already-set"      # existing values win
+    for k in ("READINESS_TEST_A", "READINESS_TEST_B"):
+        monkeypatch.delenv(k)
+    cli.load_dotenv(tmp_path / "missing.env")                    # no file: no error

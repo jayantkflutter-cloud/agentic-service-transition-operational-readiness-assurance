@@ -15,6 +15,23 @@ from .llm import AnthropicLLM
 from .pack import PackReader
 
 
+def load_dotenv(path: str | Path = ".env") -> None:
+    """Load KEY=VALUE lines from a git-ignored .env into the environment.
+    Never overrides a variable that is already set; never prints values."""
+    p = Path(path)
+    if not p.is_file():
+        return
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def _today(s: str | None) -> date:
     return date.fromisoformat(s) if s else date.today()
 
@@ -163,6 +180,7 @@ def _summary(state: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
     p = argparse.ArgumentParser(prog="readiness", description=__doc__)
     sub = p.add_subparsers(required=True)
 

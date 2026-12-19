@@ -70,7 +70,7 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 
 ## 3. Measure
 
-**What is measured today.** Only the code: 66 tests, run offline against a scripted fake model, covering the controls above. These prove the guards work as designed. They say nothing about how well the real model reviews a pack.
+**What is measured today.** Only the code: 67 tests, run offline against a scripted fake model, covering the controls above. These prove the guards work as designed. They say nothing about how well the real model reviews a pack.
 
 **What the live evaluation will measure** (`readiness evaluate --mode live --yes`; see [`phase5-notes.md`](phase5-notes.md)):
 

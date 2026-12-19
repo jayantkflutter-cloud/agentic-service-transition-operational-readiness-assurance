@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (66 tests, no API key needed). **The live evaluation has not been run yet**, so this README contains no measured results. See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (67 tests, no API key needed). **The live evaluation has not been run yet**, so this README contains no measured results. See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -110,7 +110,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                                                  # 66 tests; no API key needed
+pytest                                                  # 67 tests; no API key needed
 ```
 
 Credentials for live runs: run `ant auth login`, or put `ANTHROPIC_API_KEY` in a git-ignored `.env`. Never commit a key.
@@ -228,7 +228,7 @@ data/answer_keys/         planted flaws and expected results (evaluation only; n
 data/fixes/               scripted corrected documents for rework
 src/readiness/            criteria, pack reader, rules, agents, pipeline, assurance, decision pack,
                           challenger, evaluation, CLI
-tests/                    66 tests (scripted fake model; no API key)
+tests/                    67 tests (scripted fake model; no API key)
 ```
 
 Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 assurance and decision pack · 5 Challenger and evaluation · 6 optional ServiceNow mapping (not started). See `docs/phase3-notes.md`, `phase4-notes.md` and `phase5-notes.md` for design decisions and known gaps.
