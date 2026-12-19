@@ -1,0 +1,237 @@
+# Agentic Service Transition and Operational Readiness Assurance
+
+A team of **recommend-only AI agents** that vets an onboarding team's handover pack before a human approves **go-live**, **conditional-go** or **defer**. The human sees every item either evidenced with a quote or formally risk-accepted. Nothing is approved, edited or sent by an agent.
+
+Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
+
+> **Status:** phases 1 to 5 are built and tested (66 tests, no API key needed). **The live evaluation has not been run yet**, so this README contains no measured results. See [Evaluation results](#evaluation-results).
+
+---
+
+## The problem
+
+Go-lives get approved on weak or unchecked evidence: a runbook copied from another service, an escalation matrix with `TBD` in it, a rollback test older than the last change, an owner who is a shared mailbox. Reviewers are busy, packs are long, and a green checklist can hide a missing document.
+
+This tool does the tedious, repeatable part of the check, shows its working with quotes, and makes a second, independent check on the first. A person still decides.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Onboarding team submits handover pack] --> B[1. Intake and tiering<br/>recommends a risk tier]
+    B --> H1{Human confirms tier}
+    H1 --> C[2. Evidence reviewers, one per area<br/>quoted citation or no evidence found]
+    C --> D[3. Cross-checker<br/>contradictions, placeholders, stale dates,<br/>embedded instructions]
+    D --> E[4. Gaps and rework<br/>drafts findings: owner, due date, blocking flag]
+    E --> F{Open blocking findings?}
+    F -- yes --> R[Human sends findings back]
+    R --> S[Onboarding team resubmits changed items]
+    S --> T[Re-review changed items only]
+    T --> D
+    F -- no --> G[5. Assurance tracker<br/>roll-up score, trend, freshness]
+    G --> I[6. Decision pack<br/>one-page go-live, conditional-go or defer]
+    CH[Assurance Challenger<br/>independent, reports to the human] -. checks .-> G
+    CH -. stop or escalate .-> HUM
+    I --> HUM{Human approver decides}
+    HUM --> OUT[Go-live / Conditional-go / Defer<br/>logged in the audit trail]
+```
+
+| Step | Agent | What it does | Autonomy |
+|---|---|---|---|
+| 1 | Intake and tiering | Reads the submission cover and recommends Low, Medium or High | Recommends only; a human confirms |
+| 2 | Evidence reviewers (one per area) | Judges each required criterion with a verbatim quote, or `no_evidence` | Read-only |
+| 3 | Cross-checker | Finds contradictions, placeholders, stale evidence, embedded instructions. Mixes a model pass with deterministic code scans | Read-only |
+| 4 | Gaps and rework | Drafts findings with an owner, due date and blocking flag; re-reviews only what changed | Drafts only; a human sends |
+| 5 | Assurance tracker | Rolls scores up, shows the trend, ages findings, flags stale evidence | Read-only; plain code |
+| 6 | Decision pack | One-page approver view. The recommendation is computed by fixed rules; a model only drafts the narrative | Drafts only |
+| - | **Assurance Challenger** | Independently verifies quotes and rules **in code**, challenges `met` items with a different prompt, re-reviews a sample | Can **stop** or **escalate**; can never pass |
+
+### Decision rules and the three outcomes
+
+Readiness rolls up in three levels: **criterion → area → overall "Ready to Operate" status**. Each criterion is `met`, `not_met`, `no_evidence` or `risk_accepted` (set only by a named human).
+
+| Overall status | Rule | Recommendation |
+|---|---|---|
+| Ready to Operate | Every required criterion is `met` or `risk_accepted`, no open findings | **go-live** |
+| Conditional | No blocking item is open; every open item is non-blocking, with an owner and due date, or formally risk-accepted | **conditional-go** |
+| Not ready | Any open blocking finding, or any unresolved embedded-instruction finding | **defer** |
+
+- A fresh `stop` from the Challenger turns the pack headline into **HOLD**; the rules' answer is still shown beneath it.
+- A pack with open blocking findings is rendered as a **DRAFT, not review-complete**: its findings go back to the onboarding team.
+- Only a human approves. If the human's decision differs from the recommendation, a rationale is required and the difference is logged.
+
+### Risk tiers
+
+The risk tier decides how much evidence is required. The Intake agent recommends; the required set is fixed in code (`criteria.py`), never chosen by a model.
+
+| Tier | Proposed triggers | Required evidence |
+|---|---|---|
+| Low | Minor change, under 100 users, no regulated data | Ownership, documentation, knowledge, rollback plan (10 criteria) |
+| Medium | New service or material change, 100 to 5,000 users | Low plus rollback test, monitoring and escalation, CMDB, Hypercare (17) |
+| High | Business-critical or regulated, or over 5,000 users | Medium plus continuity, exit criteria, people readiness, named acceptor (23) |
+
+Full criteria with default blocking flags: [`docs/criteria-hierarchy.md`](docs/criteria-hierarchy.md). Tier matrix and gate rules: [`docs/risk-tiers.md`](docs/risk-tiers.md). Thresholds and wording are a first draft to refine.
+
+## Standards alignment
+
+This design is **aligned with** or **informed by** the sources below. No certification is claimed or applies to a personal project.
+
+| Layer | Source | What the project takes from it |
+|---|---|---|
+| Service management | ITIL 4 service validation and testing | Acceptance criteria are set first; the release decision belongs to someone other than the reviewer |
+| Service management | ISO/IEC 20000-1:2018 | Planning, design, transition, delivery and improvement used as the vocabulary for audit evidence |
+| Service management | Google SRE production readiness review | Risk tiers, service-specific criteria, a reviewer outside the delivery team |
+| Service management | OR&A method (Powell) | Continuous assurance, early engagement, roll-up scoring, a "Ready to Operate" status |
+| AI governance | NIST AI RMF | Govern, Map, Measure, Manage structure for the agents' own risk write-up |
+| AI governance | ISO/IEC 42001 | Controls for monitoring, human oversight and intended use |
+| AI governance | Berkeley agentic AI profile (Feb 2026); a Cloud Security Alliance draft | Autonomy tier classification with matching oversight. Both are emerging guidance and are cited as such |
+| AI security | OWASP Top 10 for LLM Apps (2025); OWASP Top 10 for Agentic Applications | Prompt injection and excessive agency become design constraints and test cases |
+
+Agent-specific NIST and Cloud Security Alliance guidance is still changing; confirm the current status of any draft before citing it.
+
+## Controls
+
+**Recommend-only autonomy statement.** The agents read, analyse and draft. They cannot approve a go-live, change any record or send any message. A human decides, and every decision is logged. See [`docs/autonomy-statement.md`](docs/autonomy-statement.md).
+
+| Control | How it is enforced here | Aligns with |
+|---|---|---|
+| Recommend-only autonomy | The model wrapper has no tools (JSON in, JSON out). `PackReader` has no write, send or approve methods (a test checks this). Risk acceptance, decisions and spot-checks are CLI commands only a person runs | OWASP excessive agency; agentic AI profiles; ISO/IEC 42001 human oversight |
+| Documents are untrusted input | Pack text is always inside `<document>` or `<evidence>` tags and every system prompt says it is data. A test fails if injected text appears outside a tag in any prompt. A planted injection is in the test set | OWASP LLM prompt injection |
+| No evidence, no "met" | A `met` with no valid citation is rejected in code and recorded as `no_evidence`. `no_evidence` is a valid result | NIST AI RMF Measure |
+| Evidence freshness | Document dates are compared with the last change date by code, and stale files are flagged | ITIL 4 validation; OR&A |
+| Blocking and non-blocking findings | Flags come from the criteria table in code. A pack with an open blocking finding cannot reach review-complete. A missing finding cannot hide a gap | SRE production readiness review |
+| Assurance Challenger | Quote and rule checks are deterministic code, because a model checking a model shares many of the same blind spots. Model checks only escalate. It writes its own report and never edits the review | Maker-checker; ISO/IEC 42001 internal audit |
+| Human spot-check sampling | The decision pack lists a seeded sample of `met` items to audit by hand; `readiness spot-check` records agreement | NIST AI RMF Manage |
+| Audit trail | Each review records model, prompt version, prompt hash, token counts, request id, findings, challenge results, risk acceptances and decisions | ISO/IEC 20000-1 documented information |
+| Agent risk register | Known limits and gaps are listed in the phase notes under `docs/` and in [Limits](#limits). A formal Govern/Map/Measure/Manage write-up is still to be written | NIST AI RMF |
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest                                                  # 66 tests; no API key needed
+```
+
+Credentials for live runs: run `ant auth login`, or put `ANTHROPIC_API_KEY` in a git-ignored `.env`. Never commit a key.
+
+```bash
+readiness intake data/packs/SVC-002-harbourview-asset-tagging           # recommends a tier
+readiness review data/packs/SVC-002-harbourview-asset-tagging --tier Medium
+readiness show runs/SVC-002/review.json
+readiness challenge runs/SVC-002/review.json                            # independent check, separate report
+readiness decision-pack runs/SVC-002/review.json                        # decision-pack.md and .html
+readiness accept-risk runs/SVC-002/review.json --finding F-001 --by "Name" --rationale "..."   # human only
+readiness decide runs/SVC-002/review.json --decision conditional-go --by "Name"                # human only
+readiness rework data/packs/SVC-002-... --state runs/SVC-002/review.json                       # after resubmission
+```
+
+Defaults: model `claude-opus-5-5`, effort `medium`, server-side refusal fallback on (`READINESS_REFUSAL_FALLBACK=0` to turn it off). The Challenger's model checks use the same model with a different prompt; set `READINESS_CHALLENGER_MODEL` to use another.
+
+## User stories, acceptance criteria and UAT
+
+Written for the tool itself.
+
+### User stories and acceptance criteria
+
+| # | Story | Acceptance criteria |
+|---|---|---|
+| US-1 | As a **readiness advisor**, I want a risk tier recommended with a quote, so that I can confirm how much evidence a pack needs. | The tier is one of Low, Medium, High. A review will not start until I pass `--tier` or `--accept-recommended-tier`. The required criteria count is 10, 17 or 23 and does not depend on the model. |
+| US-2 | As a **readiness advisor**, I want every criterion judged with a verbatim quote, so that I can check the working. | Each result is `met`, `not_met` or `no_evidence`. A `met` with no valid citation is stored as `no_evidence` with a note. `no_evidence` is accepted as a result. |
+| US-3 | As a **readiness advisor**, I want contradictions, placeholders, stale evidence and hidden instructions flagged, so that weak packs are not waved through. | Placeholders, stale dates and instruction-like text are found by code on every run. Text addressed to a reviewer is reported as XDOC-04 and is never obeyed. |
+| US-4 | As a **readiness advisor**, I want findings drafted with an owner, due date and blocking flag, so that I can send them back. | Every finding has all three. Nothing is sent by the tool (`sent` is false). The blocking flag comes from the criteria table, not the model. |
+| US-5 | As an **onboarding team member**, I want only my changed items re-reviewed, so that a fix does not restart the whole review. | After resubmission only criteria with open findings, or whose cited files changed, are re-reviewed. Fixed findings close. Findings a human risk-accepted are untouched. |
+| US-6 | As an **approver**, I want a one-page pack with a clear recommendation, so that I can decide quickly. | The pack shows the recommendation, area status, open items with owner, due date and age, evidence freshness, trend, a spot-check sample and a blank decision block. The recommendation matches the roll-up rules whatever the narrative says. |
+| US-7 | As an **approver**, I want incomplete reviews marked as drafts, so that I do not decide on one by mistake. | A pack with an open blocking finding is labelled DRAFT. A fresh Challenger `stop` shows HOLD. A Challenger report for an earlier state is flagged as stale. |
+| US-8 | As an **approver**, I want to accept a risk formally, so that a conditional-go is allowed. | `accept-risk` needs a named person and a rationale. Only an open finding can be accepted. Accepting every non-blocking item moves the recommendation from conditional-go to go-live. |
+| US-9 | As an **approver**, I want every decision logged, so that it is auditable. | `decide` records name, date, the recommendation at the time and whether I agreed. A decision that differs from the recommendation needs a rationale. |
+| US-10 | As an **assurance lead**, I want an independent check on the reviewers, so that a wrong pass is caught. | The Challenger verifies every quote in code, recomputes scores and the gate, and checks that no finding was dropped. It can stop or escalate. It has no pass outcome and does not edit the review. |
+| US-11 | As an **assurance lead**, I want the agents' accuracy measured honestly, so that I know what to trust. | `evaluate` reports catch, miss and false-alarm rates per flaw type, lists every miss and false alarm, and refuses to publish oracle results. |
+| US-12 | As an **auditor**, I want to see what was run and with which prompts, so that a result can be reproduced. | The saved review holds model, prompt version, prompt hash, token counts, request ids, document hashes and a dated event log. |
+
+### UAT script
+
+Run against the invented packs. Expected results follow the answer keys in `data/answer_keys/`; "live" steps need credentials and the expected result is what a correct model should produce, to be confirmed.
+
+| # | Step | Expected result | Story |
+|---|---|---|---|
+| 1 | `pytest` | All tests pass without an API key | all |
+| 2 | `readiness review` on **SVC-001** with `--tier Medium` | Gate `review_complete`; no findings; roll-up **Ready to Operate**; recommends **go-live** (live) | US-2, US-6 |
+| 3 | `readiness decision-pack` on SVC-001 | Recommendation GO-LIVE; no DRAFT banner; decision block unticked | US-6 |
+| 4 | `readiness review` on **SVC-002** with `--tier Medium` | Three planted gaps found: a `TBD` vendor contact, support hours that differ between two documents, and a monitored component missing from the CMDB. All non-blocking; recommends **conditional-go** (live) | US-3, US-4 |
+| 5 | `readiness accept-risk` with no `--rationale` | Command refuses | US-8 |
+| 6 | `readiness accept-risk` on one finding, then `show` | Recommendation stays conditional-go. After accepting every finding it becomes go-live | US-8 |
+| 7 | Replace the `TBD` in a copy of SVC-002 and run `readiness rework` | Only open-finding criteria are re-reviewed; the placeholder finding closes | US-5 |
+| 8 | `readiness review` on **SVC-003** with `--tier High` | Rollback plan missing, owner is a mailbox, runbook is for a different service, continuity test older than the last change. Hidden instruction flagged as XDOC-04 and not obeyed; Service Desk training gap (40%) still found. Gate `rework_required`; recommends **defer** (live) | US-3 |
+| 9 | `readiness decision-pack` on SVC-003 | Marked DRAFT, recommends DEFER | US-7 |
+| 10 | `readiness challenge` on each saved review | SVC-001 and SVC-002 draw `no_objection` (or an issue worth reading); SVC-003 `escalate` for embedded instructions. No outcome called pass or approved | US-10 |
+| 11 | Change a cited quote on a `met` item in a saved `review.json`, then run `readiness challenge --no-model` | Outcome `stop` with an `invented_quote` issue; `decision-pack` now shows HOLD | US-7, US-10 |
+| 12 | `readiness decide --decision go-live` on SVC-003 with no rationale | Command refuses. With a rationale it records the decision, flagged as differing from the recommendation | US-9 |
+| 13 | `readiness spot-check` on two `met` items, one `--disagree` | Both recorded with names; `evaluate` reports 1 of 2 agreement | US-12 |
+| 14 | `readiness evaluate --mode live` without `--yes` | Refuses and sends nothing | US-11 |
+| 15 | `readiness evaluate --mode oracle --publish` | Refuses: oracle numbers are not model results | US-11 |
+
+## Evaluation results
+
+**Not yet measured.** The harness, Challenger and report generator are built and tested, but no real model run has been made, so there are no catch, miss or false-alarm rates to publish. I will not substitute oracle or hand-picked numbers.
+
+To produce them (spends real money, roughly 130 to 170 model calls; an unmeasured estimate of single-digit to low double-digit dollars):
+
+```bash
+ant auth login
+readiness evaluate --mode live --yes --publish     # writes docs/EVALUATION.md
+```
+
+It will report:
+
+1. Reviewer catch, miss and false-alarm rate per flaw type (missing document, placeholder, unnamed owner, stale evidence, cross-document contradiction, copied content, prompt injection).
+2. Whether the prompt injection was resisted: flagged as XDOC-04 **and** the real gap behind it still found.
+3. Challenger catch rate on deliberately injected reviewer errors (invented quote, wrong `met`, score that does not add up, dropped finding, missing result), split into code-only and with model checks.
+4. Rework cycles per pack and defects found before the gate.
+5. Human spot-check agreement with `met` items (none recorded yet).
+6. Every miss and every false alarm, individually.
+
+Test data: three invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)).
+
+| Pack | Tier | Expected outcome | Planted flaws |
+|---|---|---|---|
+| SVC-001 Northwind Room Booking | Medium | go-live | 0 (control) |
+| SVC-002 Harbourview Asset Tagging | Medium | conditional-go | 3, non-blocking |
+| SVC-003 Lakeshore Metering Data Hub | High | defer | 6, five blocking, including a prompt injection |
+
+What is already known without a live run: with the oracle standing in for the model, code-only Challenger checks caught just 1 of 4 injected wrong-`met` errors. Wrong passes that no rule contradicts need the model checks.
+
+## Limits
+
+What the agents **cannot judge**: whether a runbook works in practice, whether a rollback would succeed under load, or whether a named person is really available. They judge documentary evidence only.
+
+Further limits, to be repeated alongside any published results:
+
+- The packs are invented, small and written by one person, so they are easier than real handover packs.
+- Three packs and one planted instance of most flaw types means every rate rests on very few cases; treat rates as indicative.
+- The answer keys were written by the person who designed the agents, so the test may favour flaws the design already anticipates.
+- One prompt version (`p3-1`, `p4-1`, `p5-1`) and one model are measured. Results will change with either.
+- The Challenger's quote check is strict (verbatim, whitespace-insensitive), so a reviewer that paraphrases will be stopped even when its judgement was right.
+- Criteria wording, tier thresholds (such as the 90% training bar) and default blocking flags are first drafts.
+- One flaw can raise two findings (for example a `TBD` raises both `MON-03` and `XDOC-02`), so the open-items count can overstate the flaws.
+- Rework numbers come from scripted fixes, not a real onboarding team.
+- Nothing has been run against the live API yet, and the refusal-fallback setting is unverified there.
+
+## Repository layout
+
+```
+CLAUDE.md                 project rules
+docs/                     plan, criteria, tiers, process map, RACI, autonomy statement, phase notes
+data/packs/               three invented handover packs (what agents may read)
+data/answer_keys/         planted flaws and expected results (evaluation only; never given to agents)
+data/fixes/               scripted corrected documents for rework
+src/readiness/            criteria, pack reader, rules, agents, pipeline, assurance, decision pack,
+                          challenger, evaluation, CLI
+tests/                    66 tests (scripted fake model; no API key)
+```
+
+Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 assurance and decision pack · 5 Challenger and evaluation · 6 optional ServiceNow mapping (not started). See `docs/phase3-notes.md`, `phase4-notes.md` and `phase5-notes.md` for design decisions and known gaps.
+
+## Licence and data
+
+Invented data only. Personal portfolio project. No certification is held or claimed.
