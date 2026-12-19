@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
 
-from . import agents, assurance, decision, pipeline
+from . import agents, assurance, challenger, decision, evaluation, pipeline
 from .criteria import TIERS
 from .llm import AnthropicLLM
 from .pack import PackReader
@@ -54,12 +55,15 @@ def _cmd_rework(a: argparse.Namespace) -> int:
 def _cmd_decision_pack(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
     llm = None if a.no_narrative else AnthropicLLM()
-    d = decision.build(state, PackReader(state["pack"]), _today(a.as_of), llm)
+    report_path = Path(a.state).parent / "challenger-report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
+    d = decision.build(state, PackReader(state["pack"]), _today(a.as_of), llm, report)
     out = Path(a.out) if a.out else Path(a.state).parent
     out.mkdir(parents=True, exist_ok=True)
     (out / "decision-pack.md").write_text(decision.render_markdown(d), encoding="utf-8")
     (out / "decision-pack.html").write_text(decision.render_html(d), encoding="utf-8")
     print(f"Recommendation (computed by rules): {d['recommendation']}  [{d['overall']}]")
+    print(f"Independent challenge: {d['challenger']['status']}")
     if not d["review_complete"]:
         print("DRAFT: review not complete; open blocking findings must go back to the onboarding team.")
     print(f"Wrote {out / 'decision-pack.md'} and {out / 'decision-pack.html'}")
@@ -81,6 +85,59 @@ def _cmd_decide(a: argparse.Namespace) -> int:
     e = state["decisions"][-1]
     print(f"Logged: {e['decision']} by {e['by']} (recommended {e['recommended']}; "
           f"agrees={e['agrees_with_recommendation']})")
+    return 0
+
+
+def _cmd_challenge(a: argparse.Namespace) -> int:
+    state = pipeline.load_state(a.state)
+    llm = None
+    if not a.no_model:
+        llm = AnthropicLLM(model=os.environ.get("READINESS_CHALLENGER_MODEL"))
+    report = challenger.run(state, PackReader(state["pack"]), llm, a.sample)
+    out = Path(a.state).parent / "challenger-report.json"
+    out.write_text(json.dumps(report, indent=2), encoding="utf-8")  # separate from review.json
+    print(f"Challenger outcome: {report['outcome'].upper()}  ({len(report['issues'])} issue(s); "
+          f"model checks {'on' if report['model_checks'] else 'off'})")
+    for i in report["issues"]:
+        print(f"  [{i['severity']}] {i['type']}: {i['detail']}")
+    print(report["note"])
+    print(f"Report for the human: {out}")
+    return 0
+
+
+def _cmd_spot_check(a: argparse.Namespace) -> int:
+    state = pipeline.load_state(a.state)
+    pipeline.record_spot_check(state, a.criterion, a.agree, a.by, _today(a.as_of), a.note or "")
+    pipeline.save_state(state, a.state)
+    print(f"Recorded: {a.criterion} {'agrees' if a.agree else 'DISAGREES'} ({a.by})")
+    return 0
+
+
+def _cmd_evaluate(a: argparse.Namespace) -> int:
+    out = Path(a.out)
+    states = sorted(Path("runs").glob("*/review.json"))
+    if a.mode == "live":
+        if not a.yes:
+            print("Live evaluation makes roughly 130 to 170 model calls on the configured model and "
+                  "spends real money.\nRe-run with --yes to proceed. Nothing was sent.", file=sys.stderr)
+            return 2
+        llm = AnthropicLLM()
+    else:
+        llm = None
+        if a.publish:
+            print("Refusing --publish in oracle mode: oracle numbers are not model results.", file=sys.stderr)
+            return 2
+    res = evaluation.run_evaluation(a.mode, _today(a.as_of), out / "work", llm,
+                                    challenger_model=not a.no_challenger_model,
+                                    wrong_met_per_pack=a.wrong_met_per_pack, spot_check_states=states)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    text = evaluation.render_report(res)
+    (out / "EVALUATION.md").write_text(text, encoding="utf-8")
+    print(f"Wrote {out / 'EVALUATION.md'} and results.json  (mode: {a.mode})")
+    if a.publish:
+        Path("docs/EVALUATION.md").write_text(text, encoding="utf-8")
+        print("Published to docs/EVALUATION.md")
     return 0
 
 
@@ -154,6 +211,33 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--rationale", help="required if it differs from the recommendation")
     s.add_argument("--as-of")
     s.set_defaults(fn=_cmd_decide)
+
+    s = sub.add_parser("challenge", help="run the independent Assurance Challenger (reports to the human)")
+    s.add_argument("state")
+    s.add_argument("--no-model", action="store_true", help="code checks only")
+    s.add_argument("--sample", type=int, default=5, help="criteria for the independent re-review")
+    s.set_defaults(fn=_cmd_challenge)
+
+    s = sub.add_parser("spot-check", help="HUMAN: record your hand-check of a 'met' item")
+    s.add_argument("state")
+    s.add_argument("--criterion", required=True)
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--agree", dest="agree", action="store_true")
+    g.add_argument("--disagree", dest="agree", action="store_false")
+    s.add_argument("--by", required=True)
+    s.add_argument("--note")
+    s.add_argument("--as-of")
+    s.set_defaults(fn=_cmd_spot_check)
+
+    s = sub.add_parser("evaluate", help="score the agents and the Challenger against the answer keys")
+    s.add_argument("--mode", choices=("live", "oracle"), default="oracle")
+    s.add_argument("--yes", action="store_true", help="confirm a live run (spends money)")
+    s.add_argument("--out", default="runs/evaluation")
+    s.add_argument("--as-of")
+    s.add_argument("--no-challenger-model", action="store_true")
+    s.add_argument("--wrong-met-per-pack", type=int, default=2)
+    s.add_argument("--publish", action="store_true", help="live only: copy the report to docs/EVALUATION.md")
+    s.set_defaults(fn=_cmd_evaluate)
 
     a = p.parse_args(argv)
     return a.fn(a)

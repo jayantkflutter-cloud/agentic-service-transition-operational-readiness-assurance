@@ -11,7 +11,7 @@ import html
 import random
 from datetime import date
 
-from . import assurance
+from . import assurance, challenger as chal
 from .criteria import CRITERIA_BY_ID
 from .llm import LLM
 from .pack import PackReader
@@ -88,7 +88,27 @@ def draft_narrative(d: dict, llm: LLM) -> dict:
             "drafted_by": f"agent ({PROMPT_VERSION})"}
 
 
-def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None) -> dict:
+def _challenger_view(state: dict, report: dict | None) -> dict:
+    """Summarise the Challenger's separate report for the approver."""
+    if report is None:
+        return {"status": "not run", "held": False, "issues": [], "stale": False}
+    stale = report.get("state_fingerprint") != chal.fingerprint(state)
+    if stale:
+        return {"status": "report is for an EARLIER state of this review; re-run `readiness challenge`",
+                "held": False, "issues": [], "stale": True}
+    issues = report["issues"]
+    held = report["outcome"] == chal.STOP
+    status = {chal.STOP: f"STOPPED: {len(issues)} issue(s), at least one a hard failure",
+              chal.ESCALATE: f"ESCALATED: {len(issues)} issue(s) need a human look",
+              chal.NO_OBJECTION: "no objection found (this is not an approval)"}[report["outcome"]]
+    if not report.get("model_checks"):
+        status += "; code checks only, no model challenge or re-review"
+    return {"status": status, "held": held, "issues": issues, "stale": False,
+            "outcome": report["outcome"]}
+
+
+def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None,
+          challenger_report: dict | None = None) -> dict:
     r = assurance.rollup(state)
     d = {
         "service_id": state["service_id"], "service_name": state["service_name"],
@@ -103,7 +123,7 @@ def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None) ->
         "accepted_risks": [f for f in state["findings"] if f["status"] == "risk_accepted"],
         "freshness": assurance.freshness(pack, as_of), "trend": assurance.trend(state),
         "spot_check": spot_check_sample(state),
-        "challenger": state.get("challenger") or {"status": "not run (added in phase 5)"},
+        "challenger": _challenger_view(state, challenger_report),
         "limits": LIMITS,
     }
     d["narrative"] = draft_narrative(d, llm) if llm else _fallback_narrative(d)
@@ -122,11 +142,18 @@ def render_markdown(d: dict) -> str:
     L += [f"# Decision pack: {d['service_name']} ({d['service_id']})", "",
           f"Tier **{d['tier']}** (confirmed by {d['tier_confirmed_by']}) · as of {d['as_of']} · "
           f"rework cycles {d['rework_cycles']} · prepared by agents, **recommend-only**{draft}", "",
-          f"## Recommendation: {d['recommendation'].upper()}", "",
+          (f"## Recommendation: HOLD (stopped by the Assurance Challenger)" if d["challenger"]["held"]
+           else f"## Recommendation: {d['recommendation'].upper()}"), "",
           f"Status **{d['overall']}**, {d['met']} of {d['required']} required criteria met or "
           f"risk-accepted ({d['score']:.0%}). {d['rule_reason']}", "",
-          "_The recommendation is computed by fixed rules. Only a human decides._", "",
-          "## Summary", "", d["narrative"]["summary"], ""]
+          "_The recommendation is computed by fixed rules. Only a human decides._", ""]
+    if d["challenger"]["held"]:
+        L += [f"**The rules alone would recommend {d['recommendation'].upper()}, but the Challenger stopped "
+              "this pack. Resolve its issues before relying on any recommendation.**", ""]
+    if d["challenger"]["issues"]:
+        L += ["**Challenger issues**", ""] + [
+            f"- [{i['severity'].upper()}] {i['type']}: {_cell(i['detail'])}" for i in d["challenger"]["issues"][:10]] + [""]
+    L += ["## Summary", "", d["narrative"]["summary"], ""]
     if d["narrative"]["key_risks"]:
         L += ["**Key risks**", ""] + [f"- {x}" for x in d["narrative"]["key_risks"]] + [""]
     L += ["## Readiness by area", "", "| Area | Status | Score | Open blocking | Open non-blocking |",
@@ -162,7 +189,7 @@ def render_markdown(d: dict) -> str:
     for s in d["spot_check"]:
         q = s["citations"][0] if s["citations"] else {"file": "-", "quote": "-"}
         L.append(f"- [ ] **{s['criterion']}** {s['text']}. Quote in `{q['file']}`: \"{_cell(q['quote'])}\"")
-    L += ["", f"**Independent challenge:** {d['challenger'].get('status', d['challenger'])}", "",
+    L += ["", f"**Independent challenge:** {d['challenger']['status']}", "",
           f"**Limits:** {d['limits']}", "",
           "## Decision (human only)", "",
           "[ ] go-live   [ ] conditional-go   [ ] defer", "",
@@ -192,6 +219,13 @@ def render_html(d: dict) -> str:
              f"· rework cycles {d['rework_cycles']} · agents are recommend-only</p>"]
     if not d["review_complete"]:
         parts.append('<p class="draft">DRAFT: review not complete. Findings must go back to the onboarding team.</p>')
+    if d["challenger"]["held"]:
+        parts.append('<p class="draft">HOLD: stopped by the Assurance Challenger. The rules alone would '
+                     f'recommend {e(d["recommendation"].upper())}; resolve its issues first.</p>')
+    if d["challenger"]["issues"]:
+        parts.append("<h2>Challenger issues</h2><ul>" + "".join(
+            f"<li><b>{e(i['severity'].upper())}</b> {e(i['type'])}: {e(i['detail'])}</li>"
+            for i in d["challenger"]["issues"][:10]) + "</ul>")
     parts += [f'<p><span class="rec {e(d["recommendation"])}">{e(d["recommendation"].upper())}</span> '
               f"Status <b>{e(d['overall'])}</b>, {d['met']}/{d['required']} criteria ({d['score']:.0%}). "
               f"{e(d['rule_reason'])}<br><i>Computed by fixed rules. Only a human decides.</i></p>",
@@ -224,7 +258,7 @@ def render_html(d: dict) -> str:
         f"<li>&#9744; <b>{e(s['criterion'])}</b> {e(s['text'])}"
         + (f" &mdash; <code>{e(s['citations'][0]['file'])}</code>: &ldquo;{e(s['citations'][0]['quote'])}&rdquo;"
            if s["citations"] else "") + "</li>" for s in d["spot_check"]) + "</ul>")
-    parts.append(f"<p><b>Independent challenge:</b> {e(str(d['challenger'].get('status')))}<br>"
+    parts.append(f"<p><b>Independent challenge:</b> {e(d['challenger']['status'])}<br>"
                  f"<b>Limits:</b> {e(d['limits'])}</p>"
                  "<h2>Decision (human only)</h2><p>&#9744; go-live &nbsp; &#9744; conditional-go &nbsp; &#9744; defer</p>"
                  "<p>Name: ______________________ &nbsp; Date: ____________ &nbsp; Rationale: ______________________</p>"

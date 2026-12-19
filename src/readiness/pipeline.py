@@ -185,6 +185,21 @@ def record_decision(state: dict, decision: str, by: str, rationale: str, as_of: 
     return state
 
 
+def record_spot_check(state: dict, criterion: str, agrees: bool, by: str, as_of: date,
+                      note: str = "") -> dict:
+    """HUMAN ONLY. Record the approver's hand-check of a `met` item against the source text."""
+    r = state["results"].get(criterion)
+    if r is None or r["result"] != "met":
+        raise ValueError(f"{criterion} is not a 'met' item in this review")
+    if not by.strip():
+        raise ValueError("a spot-check needs the checker's name")
+    state.setdefault("spot_checks", []).append({
+        "criterion": criterion, "agrees": bool(agrees), "by": by.strip(),
+        "as_of": as_of.isoformat(), "note": note.strip()})
+    _event(state, "spot_check_recorded", criterion=criterion, agrees=bool(agrees), by=by.strip())
+    return state
+
+
 def save_state(state: dict, path: str | Path) -> Path:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
