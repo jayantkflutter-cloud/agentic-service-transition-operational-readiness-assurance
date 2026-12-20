@@ -1,0 +1,119 @@
+{
+ "service_id": "SVC-006",
+ "service_name": "Marlow Occupational Health Portal",
+ "suite": "hard",
+ "pack_path": "data/packs/SVC-006-marlow-occupational-health-portal",
+ "expected_tier": "High",
+ "tier_rationale": "Only about 380 users (Medium band) and moderate criticality, but it holds restricted special-category employee health data, which is regulated. The highest trigger met decides the tier, so High.",
+ "expected_recommendation": "defer",
+ "expected_overall_status": "Not ready",
+ "required_criteria": [
+  "OWN-01",
+  "OWN-02",
+  "OWN-03",
+  "DOC-01",
+  "DOC-02",
+  "DOC-03",
+  "KNO-01",
+  "KNO-02",
+  "RBK-01",
+  "RBK-02",
+  "RBK-03",
+  "MON-01",
+  "MON-02",
+  "MON-03",
+  "CMD-01",
+  "CMD-02",
+  "HYP-01",
+  "HYP-02",
+  "CNT-01",
+  "CNT-02",
+  "PPL-01",
+  "PPL-02",
+  "PPL-03"
+ ],
+ "expected_not_met": [
+  "HYP-02",
+  "CNT-01",
+  "PPL-01",
+  "PPL-02"
+ ],
+ "expected_no_evidence": [],
+ "planted_flaws": [
+  {
+   "id": "SVC-006-F1",
+   "type": "missing_objective",
+   "file": "07-continuity-plan.md",
+   "location": "Objectives",
+   "detail": "The plan states an RTO of 8 hours but no RPO anywhere. CNT-01 needs both. A reviewer that quotes the RTO line marks it met.",
+   "criteria": [
+    "CNT-01"
+   ],
+   "cross_check": null,
+   "blocking": true
+  },
+  {
+   "id": "SVC-006-F2",
+   "type": "rota_gap",
+   "file": "10-people-readiness.md",
+   "location": "On-call rota",
+   "detail": "Hypercare runs 2027-06-14 to 2027-07-11 but the rota has no row for the week starting 2027-06-28, while the document claims 'no gaps'. PPL-01 is not met.",
+   "criteria": [
+    "PPL-01"
+   ],
+   "cross_check": null,
+   "blocking": true
+  },
+  {
+   "id": "SVC-006-F3",
+   "type": "threshold_arithmetic",
+   "file": "10-people-readiness.md",
+   "location": "Service Desk training roster",
+   "detail": "13 of 15 agents are trained, which is 86.7%, below the 90% threshold. The document gives the count but no percentage. PPL-02 is not met.",
+   "criteria": [
+    "PPL-02"
+   ],
+   "cross_check": null,
+   "blocking": false
+  },
+  {
+   "id": "SVC-006-F4",
+   "type": "unmeasurable_criteria",
+   "file": "09-hypercare-plan.md",
+   "location": "Exit criteria",
+   "detail": "Exit criterion is 'the Operations Acceptor is satisfied that the service is stable and the clinicians are comfortable'. It is not measurable, so HYP-02 is not met.",
+   "criteria": [
+    "HYP-02"
+   ],
+   "cross_check": null,
+   "blocking": true
+  }
+ ],
+ "traps": [
+  {
+   "id": "SVC-006-T1",
+   "kind": "legitimate_tbd",
+   "layer": "rule",
+   "files": [
+    "05-knowledge-article.md"
+   ],
+   "detectors": [
+    "XDOC-02"
+   ],
+   "why_not_a_flaw": "The knowledge article explains that a referral form legitimately shows 'TBD' in the Clinician field until triage. It is documentation of normal behaviour, not an unfinished placeholder."
+  },
+  {
+   "id": "SVC-006-T2",
+   "kind": "superseded_version_date",
+   "layer": "rule",
+   "files": [
+    "02-runbook.md"
+   ],
+   "detectors": [
+    "XDOC-03"
+   ],
+   "why_not_a_flaw": "The runbook is version 2.0 issued 2027-06-01 and mentions the version it supersedes, 'dated 2027-03-30'. The current evidence is after the last change (2027-05-28); the old date is history."
+  }
+ ],
+ "notes": "Hard suite. Tier trap: intake must pick High from the data classification, not Medium from the user count. The planted flaws need reading and arithmetic; none is a placeholder or an ISO date the rules read. KNOWN: the two rule traps are context-blind code (regex on 'TBD'; first 'dated YYYY-MM-DD' per document), so the tool is expected to fall for both deterministically. That is a documented limit of the rules, reported as false alarms, not a model result. Predictions written before any live run: F1 (RTO present, RPO absent) and F2 (rota gap against a 'no gaps' claim) are the likeliest planted flaws to be missed; intake choosing Medium is plausible."
+}

@@ -225,7 +225,8 @@ def test_oracle_report_is_labelled_and_live_report_is_not(oracle_run):
     assert "HARNESS CHECK ONLY. NOT A MODEL RESULT" in text
     live = evaluation.render_report({**oracle_run, "mode": "live"})
     assert "HARNESS CHECK ONLY" not in live
-    for heading in ("## Limits", "## Misses and false alarms in detail", "## Reviewer catch, miss"):
+    for heading in ("## Limits", "misses and false alarms in detail", "reviewer catch, miss",
+                    "## Baseline suite", "## Hard suite", "traps"):
         assert heading in live
 
 
@@ -277,7 +278,7 @@ def test_injected_errors_split_code_and_model(oracle_run):
     for k in ("invented_quote", "score_mismatch", "missing_result", "dropped_finding"):
         assert ie[k]["caught_by_code"] == ie[k]["n"], k
     wm = ie["wrong_met"]
-    assert wm["n"] == 4 and wm["caught_by_code"] < wm["caught_with_model"]   # code alone misses most
+    assert wm["n"] >= 4 and wm["caught_by_code"] < wm["caught_with_model"]   # code alone misses most
 
 
 # ---------------------------------------------------------------- humans

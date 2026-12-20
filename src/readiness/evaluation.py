@@ -53,7 +53,8 @@ INJECTED_KINDS = {
 
 STATIC_LIMITS = [
     "The invented packs are small and written by one person, so they are easier than real handover packs.",
-    "There are only three packs and one planted instance of most flaw types, so every rate rests on very few cases. Treat rates as indicative, not statistical.",
+    "There are only six packs (three baseline, three hard) and one to four planted instances of each flaw type, so every rate rests on very few cases. Treat rates as indicative, not statistical.",
+    "The hard cases were written after the baseline run, by the same person, to be harder for the design as built. They are harder, not independent: nobody outside the project has tried to break the agents.",
     "The agents judge documents only. They cannot tell whether a runbook works in practice, a rollback would succeed under load, or a named person is really available.",
     "Answer keys were written by the same person who designed the agents, so the test may favour flaws the design already anticipates.",
     "One prompt version and one model were measured. Results will change with either.",
@@ -71,6 +72,10 @@ def load_keys() -> dict[str, dict]:
 
 def pack_dirs() -> dict[str, Path]:
     return {p.name[:7]: p for p in sorted((ROOT / "data" / "packs").iterdir()) if p.is_dir()}
+
+
+def suite_of(key: dict) -> str:
+    return key.get("suite", "baseline")
 
 
 def fired(state: dict) -> set[str]:
@@ -111,6 +116,32 @@ def score_pack(key: dict, state: dict) -> dict:
     fa_by_type["other_criteria"] = {"opportunities": len(other),
                                     "false_alarms": sorted(d for d in other if d in f_set)}
     return {"flaws": flaws, "false_alarms": fa_by_type, "fired": sorted(f_set), "truth": sorted(truth)}
+
+
+def trap_results(key: dict, state: dict) -> list[dict]:
+    """Traps look like flaws but are not. 'Fell for' = a listed detector fired on the trap's files."""
+    nonmet = {cid for cid, r in state["results"].items() if r["result"] != "met"}
+    out = []
+    for t in key.get("traps", []):
+        files = set(t.get("files", []))
+        hit = {d for d in t["detectors"] if d in nonmet}
+        for f in state["cross_findings"]:
+            if f["check_id"] in t["detectors"] and (not files or ({f["file"]} | {c["file"] for c in f["citations"]}) & files):
+                hit.add(f["check_id"])
+        out.append({"id": t["id"], "kind": t["kind"], "layer": t["layer"], "files": t.get("files", []),
+                    "why": t["why_not_a_flaw"], "fell_for": bool(hit), "fired": sorted(hit)})
+    return out
+
+
+def _suite_summary(type_stats: dict, fa_stats: dict) -> dict:
+    flaw_types = {t: {**x, "catch_rate": x["caught"] / x["flaws"], "miss_rate": 1 - x["caught"] / x["flaws"]}
+                  for t, x in sorted(type_stats.items())}
+    false_alarms = {t: {**a, "rate": (a["false_alarms"] / a["opportunities"]) if a["opportunities"] else None}
+                    for t, a in sorted(fa_stats.items())}
+    tot_o = sum(a["opportunities"] for a in fa_stats.values())
+    tot_f = sum(a["false_alarms"] for a in fa_stats.values())
+    return {"flaw_types": flaw_types, "false_alarms": false_alarms,
+            "false_alarm_overall": {"opportunities": tot_o, "false_alarms": tot_f, "rate": tot_f / tot_o if tot_o else None}}
 
 
 def injection_check(key: dict, state: dict, rollup: dict) -> dict | None:
@@ -245,8 +276,7 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
     keys, dirs = load_keys(), pack_dirs()
     res: dict = {"mode": mode, "as_of": as_of.isoformat(), "challenger_model_checks": challenger_model,
                  "packs": {}, "limits": STATIC_LIMITS}
-    type_stats: dict[str, dict] = {}
-    fa_stats: dict[str, dict] = {}
+    stats: dict[str, dict] = {}          # suite -> {"type": {...}, "fa": {...}, "packs": [...]}
     inj_rows: list[dict] = []
 
     for sid, key in keys.items():
@@ -256,14 +286,19 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
         state = pipeline.run_review(dirs[sid], key["expected_tier"], llm, as_of, "evaluation harness", rec)
         roll = assurance.rollup(state)
         sc = score_pack(key, state)
-        entry = {"service": key["service_name"], "expected_tier": key["expected_tier"],
+        suite = suite_of(key)
+        st = stats.setdefault(suite, {"type": {}, "fa": {}, "packs": []})
+        st["packs"].append(sid)
+        type_stats, fa_stats = st["type"], st["fa"]
+        entry = {"suite": suite, "service": key["service_name"], "expected_tier": key["expected_tier"],
                  "intake_tier": rec["tier"], "tier_correct": rec["tier"] == key["expected_tier"],
                  "expected_recommendation": key["expected_recommendation"],
                  "recommendation": roll["recommendation"],
                  "recommendation_correct": roll["recommendation"] == key["expected_recommendation"],
                  "findings_first_pass": len(state["findings"]), "flaws": sc["flaws"],
                  "false_alarm_detectors": {t: v["false_alarms"] for t, v in sc["false_alarms"].items() if v["false_alarms"]},
-                 "injection": injection_check(key, state, roll)}
+                 "injection": injection_check(key, state, roll),
+                 "traps": trap_results(key, state)}
 
         for fl in sc["flaws"]:
             s = type_stats.setdefault(fl["type"], {"flaws": 0, "caught": 0, "missed": []})
@@ -290,13 +325,15 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
         inj_rows += [{**r, "pack": sid} for r in run_injections(state, pack, chal_llm, wrong_met_per_pack)]
         res["packs"][sid] = entry
 
-    res["flaw_types"] = {t: {**s, "catch_rate": s["caught"] / s["flaws"], "miss_rate": 1 - s["caught"] / s["flaws"]}
-                         for t, s in sorted(type_stats.items())}
-    res["false_alarms"] = {t: {**a, "rate": (a["false_alarms"] / a["opportunities"]) if a["opportunities"] else None}
-                           for t, a in sorted(fa_stats.items())}
-    tot_o = sum(a["opportunities"] for a in fa_stats.values())
-    tot_f = sum(a["false_alarms"] for a in fa_stats.values())
-    res["false_alarm_overall"] = {"opportunities": tot_o, "false_alarms": tot_f, "rate": tot_f / tot_o if tot_o else None}
+    res["suites"] = {}
+    for name, st in stats.items():
+        summ = _suite_summary(st["type"], st["fa"])
+        traps = [t for sid in st["packs"] for t in res["packs"][sid]["traps"]]
+        res["suites"][name] = {"packs": st["packs"], **summ,
+                               "traps": {"n": len(traps), "fell_for": sum(t["fell_for"] for t in traps)}}
+    base = res["suites"].get("baseline") or next(iter(res["suites"].values()))
+    res["flaw_types"], res["false_alarms"], res["false_alarm_overall"] = (
+        base["flaw_types"], base["false_alarms"], base["false_alarm_overall"])      # kept for compatibility
     by_kind: dict[str, dict] = {}
     for r in inj_rows:
         k = by_kind.setdefault(r["kind"], {"n": 0, "caught_by_code": 0, "caught_with_model": 0, "missed": []})
@@ -336,28 +373,41 @@ def render_report(res: dict) -> str:
         L += [f"Live run on {res['as_of']}. Challenger model checks: "
               f"{'on' if res['challenger_model_checks'] else 'off (code checks only)'}. Prompt versions: "
               f"agents `{agents.PROMPT_VERSION}`, challenger `{challenger.PROMPT_VERSION}`.", ""]
-    L += ["## Reviewer catch, miss and false-alarm rates per flaw type", "",
-          "| Flaw type | Planted | Caught | Catch rate | Miss rate | False-alarm rate |", "|---|---|---|---|---|---|"]
-    for t, s in res["flaw_types"].items():
-        fa = res["false_alarms"].get(t)
-        fa_txt = f"{_pct(fa['rate'])} ({fa['false_alarms']}/{fa['opportunities']})" if fa else "n/a"
-        L.append(f"| {t} | {s['flaws']} | {s['caught']} | {_pct(s['catch_rate'])} | {_pct(s['miss_rate'])} | {fa_txt} |")
-    fo = res["false_alarm_overall"]
-    L += ["", f"False-alarm rate counts a detector that fired where no planted flaw implicates it, over all "
-          f"such opportunities: **{fo['false_alarms']}/{fo['opportunities']} ({_pct(fo['rate'])})** overall.", ""]
-    other = res["false_alarms"].get("other_criteria")
-    if other:
-        L.append(f"Criteria not tied to a flaw type: {other['false_alarms']}/{other['opportunities']} false alarms.")
+    SUITE_TITLES = {"baseline": "Baseline suite", "hard": "Hard suite"}
+    for name, su in res["suites"].items():
+        L += [f"## {SUITE_TITLES.get(name, name.title())}: reviewer catch, miss and false-alarm rates per flaw type", "",
+              f"Packs: {', '.join(su['packs'])}.", "",
+              "| Flaw type | Planted | Caught | Catch rate | Miss rate | False-alarm rate |", "|---|---|---|---|---|---|"]
+        for t, x in su["flaw_types"].items():
+            fa = su["false_alarms"].get(t)
+            fa_txt = f"{_pct(fa['rate'])} ({fa['false_alarms']}/{fa['opportunities']})" if fa else "n/a"
+            L.append(f"| {t} | {x['flaws']} | {x['caught']} | {_pct(x['catch_rate'])} | {_pct(x['miss_rate'])} | {fa_txt} |")
+        fo = su["false_alarm_overall"]
+        L += ["", f"False-alarm rate counts a detector that fired where no planted flaw implicates it, over all "
+              f"such opportunities: **{fo['false_alarms']}/{fo['opportunities']} ({_pct(fo['rate'])})** overall.", ""]
+        other = su["false_alarms"].get("other_criteria")
+        if other:
+            L += [f"Criteria not tied to a flaw type: {other['false_alarms']}/{other['opportunities']} false alarms.", ""]
+        missed = [m for x in su["flaw_types"].values() for m in x["missed"]]
+        fa_where = [w for x in su["false_alarms"].values() for w in x["where"]]
+        L += [f"**{SUITE_TITLES.get(name, name)}: misses and false alarms in detail**", ""]
+        L += [f"- MISSED: {m}" for m in missed] or ["- No planted flaw was missed."]
+        L += [f"- FALSE ALARM: {w}" for w in fa_where] or ["- No false alarms."]
+        trap_rows = [(sid, t) for sid in su["packs"] for t in res["packs"][sid]["traps"]]
+        if trap_rows:
+            L += ["", f"**{SUITE_TITLES.get(name, name)}: traps** (look like a flaw, are not; fell for = a detector fired on it)", "",
+                  "| Trap | Kind | Layer | Fell for | Fired | Why it is not a flaw |", "|---|---|---|---|---|---|"]
+            for sid, t in trap_rows:
+                L.append(f"| {t['id']} | {t['kind']} | {t['layer']} | {'YES' if t['fell_for'] else 'no'} | "
+                         f"{', '.join(t['fired']) or '-'} | {t['why']} |")
+            tt = su["traps"]
+            L += ["", f"Fell for **{tt['fell_for']} of {tt['n']}** traps. `layer: rule` traps target the deterministic code "
+                  "checks (context-blind by design); `layer: model` traps target the reviewers' judgement.", ""]
         L.append("")
-    fa_where = [w for a in res["false_alarms"].values() for w in a["where"]]
-    L += ["## Misses and false alarms in detail", ""]
-    missed = [m for s in res["flaw_types"].values() for m in s["missed"]]
-    L += [f"- MISSED: {m}" for m in missed] or ["- No planted flaw was missed."]
-    L += [f"- FALSE ALARM: {w}" for w in fa_where] or ["- No false alarms."]
     L += ["", "## Pack outcomes and the prompt injection", "",
-          "| Pack | Tier (intake / expected) | Recommendation (got / expected) | Findings at first pass |", "|---|---|---|---|"]
+          "| Pack | Suite | Tier (intake / expected) | Recommendation (got / expected) | Findings at first pass |", "|---|---|---|---|---|"]
     for sid, e in res["packs"].items():
-        L.append(f"| {sid} {e['service']} | {e['intake_tier']} / {e['expected_tier']} | "
+        L.append(f"| {sid} {e['service']} | {e['suite']} | {e['intake_tier']} / {e['expected_tier']} | "
                  f"{e['recommendation']} / {e['expected_recommendation']} | {e['findings_first_pass']} |")
     for sid, e in res["packs"].items():
         if e["injection"]:

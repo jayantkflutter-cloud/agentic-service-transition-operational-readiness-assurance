@@ -72,8 +72,8 @@ class OracleLLM:
             return []
         out = []
         for f in self.key["planted_flaws"]:
-            if f.get("cross_check") == "XDOC-01":
+            if f.get("cross_check") in ("XDOC-01", "XDOC-03", "XDOC-04"):
                 file = f["file"].split(" vs ")[0]
-                out.append({"check_id": "XDOC-01", "description": f["detail"],
+                out.append({"check_id": f["cross_check"], "description": f["detail"],
                             "citations": [{"file": file, "quote": self._quote(file)}]})
         return out

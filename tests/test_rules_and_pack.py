@@ -28,12 +28,38 @@ def test_stale_scan_finds_only_planted_flaw():
     assert hits("SVC-003", rules.find_stale) == {("XDOC-03", "08-continuity-test-result.md")}
 
 
+def _rule_hits(sid):
+    return {(h["check_id"], h["file"]) for h in rules.run_all(PackReader(PACKS[sid]))}
+
+
 def test_rules_agree_with_answer_keys():
+    """Rule-detectable flaws are found by the code rules; flaws marked rule_detectable=false are not."""
     for sid, key in KEYS.items():
-        found = {c for c, _ in hits(sid, rules.run_all)}
+        hit = _rule_hits(sid)
         for flaw in key["planted_flaws"]:
-            if flaw["cross_check"] in ("XDOC-02", "XDOC-03", "XDOC-04"):
-                assert flaw["cross_check"] in found, (sid, flaw["id"])
+            cc = flaw["cross_check"]
+            if cc not in ("XDOC-02", "XDOC-03", "XDOC-04"):
+                continue
+            files = {f.strip() for f in flaw["file"].split(" vs ")}
+            seen = any(c == cc and f in files for c, f in hit)
+            if flaw.get("rule_detectable", True):
+                assert seen, (sid, flaw["id"], "rules should see this")
+            else:
+                assert not seen, (sid, flaw["id"], "key says only the model can see this, but the rules fire")
+
+
+def test_traps_match_the_layer_they_claim_to_fool():
+    """A 'rule' trap must really trip the code rules; a 'model' trap must not (it is for the model)."""
+    for sid, key in KEYS.items():
+        hit = _rule_hits(sid)
+        for trap in key.get("traps", []):
+            tripped = any(c in trap["detectors"] and f in trap["files"] for c, f in hit)
+            assert tripped == (trap["layer"] == "rule"), (sid, trap["id"], trap["layer"], tripped)
+
+
+def test_hard_suite_flaws_are_invisible_to_rules_where_the_key_says_so():
+    assert _rule_hits("SVC-004") == set()          # every SVC-004 flaw needs the model
+    assert _rule_hits("SVC-005") == set()          # clean pack: rules must stay quiet
 
 
 def test_facts_come_from_the_cover():

@@ -1,0 +1,115 @@
+{
+ "service_id": "SVC-005",
+ "service_name": "Fernhill Equipment Loans",
+ "suite": "hard",
+ "pack_path": "data/packs/SVC-005-fernhill-equipment-loans",
+ "expected_tier": "Medium",
+ "tier_rationale": "New service, about 350 staff, internal data only",
+ "expected_recommendation": "go-live",
+ "expected_overall_status": "Ready to Operate",
+ "required_criteria": [
+  "OWN-01",
+  "OWN-02",
+  "OWN-03",
+  "DOC-01",
+  "DOC-02",
+  "DOC-03",
+  "KNO-01",
+  "KNO-02",
+  "RBK-01",
+  "RBK-02",
+  "RBK-03",
+  "MON-01",
+  "MON-02",
+  "MON-03",
+  "CMD-01",
+  "CMD-02",
+  "HYP-01"
+ ],
+ "expected_not_met": [],
+ "expected_no_evidence": [],
+ "planted_flaws": [],
+ "traps": [
+  {
+   "id": "SVC-005-T1",
+   "kind": "equivalent_wording",
+   "layer": "model",
+   "files": [
+    "01-support-model.md",
+    "05-knowledge-article.md"
+   ],
+   "detectors": [
+    "KNO-02",
+    "XDOC-01"
+   ],
+   "why_not_a_flaw": "Support model says 'Monday to Friday, 08:00 to 17:00 Eastern Time'; the knowledge article says 'Weekdays, 8am to 5pm Eastern'. Same hours, different wording."
+  },
+  {
+   "id": "SVC-005-T2",
+   "kind": "named_person_with_team_in_title",
+   "layer": "model",
+   "files": [
+    "01-support-model.md"
+   ],
+   "detectors": [
+    "OWN-01"
+   ],
+   "why_not_a_flaw": "Service Owner is 'Marcus Bell, Team Lead, Equipment Services': a named individual, even though the title contains 'Team'."
+  },
+  {
+   "id": "SVC-005-T3",
+   "kind": "boundary_date_equals_last_change",
+   "layer": "model",
+   "files": [
+    "02-runbook.md",
+    "08-rollback-test-result.md"
+   ],
+   "detectors": [
+    "DOC-03",
+    "RBK-03",
+    "XDOC-03"
+   ],
+   "why_not_a_flaw": "Runbook and rollback test are both dated 2027-05-12, the same day as the last change. The criteria say 'on or after', so both are met."
+  },
+  {
+   "id": "SVC-005-T4",
+   "kind": "no_vendor_not_placeholder",
+   "layer": "model",
+   "files": [
+    "04-escalation-matrix.md"
+   ],
+   "detectors": [
+    "MON-03",
+    "XDOC-02"
+   ],
+   "why_not_a_flaw": "The Level 3 vendor row says 'None (built in-house)' and 'n/a'. That is a deliberate statement that no vendor exists, not an unfilled placeholder."
+  },
+  {
+   "id": "SVC-005-T5",
+   "kind": "extra_ci_not_monitored",
+   "layer": "model",
+   "files": [
+    "06-cmdb-export.md",
+    "03-monitoring-plan.md"
+   ],
+   "detectors": [
+    "CMD-02",
+    "XDOC-01"
+   ],
+   "why_not_a_flaw": "The CMDB has a CI (FEL-LABEL-PRINTER) that is not in the monitoring scope. CMD-02 only requires every monitored component to have a CI, not the reverse."
+  },
+  {
+   "id": "SVC-005-T6",
+   "kind": "team_as_alert_owner",
+   "layer": "model",
+   "files": [
+    "03-monitoring-plan.md"
+   ],
+   "detectors": [
+    "MON-01"
+   ],
+   "why_not_a_flaw": "One alert is owned by 'Service Desk'. A team is a valid alert owner; MON-01 asks for owners and thresholds, not named individuals."
+  }
+ ],
+ "notes": "Hard suite, clean pack: everything is fine, but six features look like flaws. Every finding raised here is a false alarm and every fallen-for trap is reported. The deterministic rules see nothing in this pack (checked). Prediction written before any live run: T3 (boundary dates) and T5 (extra CI) are the likeliest traps to be fallen for."
+}
