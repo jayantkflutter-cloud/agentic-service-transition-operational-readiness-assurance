@@ -7,6 +7,7 @@ name = "readiness"
 version = "0.3.0"
 description = "Recommend-only agents that vet a service handover pack before a human decides go-live, conditional-go or defer. Personal portfolio project, invented data only."
 requires-python = ">=3.10"
+license = {text = "MIT"}
 dependencies = ["anthropic>=2.23.0"]
 
 [project.optional-dependencies]

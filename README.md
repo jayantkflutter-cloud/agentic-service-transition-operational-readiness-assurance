@@ -254,4 +254,4 @@ Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 a
 
 ## Licence and data
 
-Invented data only. Personal portfolio project. No certification is held or claimed.
+Released under the [MIT licence](LICENSE): the code, the invented packs and the documents. All data is invented. Personal portfolio project. No certification is held or claimed.
