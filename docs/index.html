@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How the agents review a handover pack</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0B1626;
+      --card: #12233A;
+      --card-elevated: #172D4A;
+      --border: #2A3F5F;
+      --text: #FFFFFF;
+      --muted: #9FB1C9;
+      --teal: #2DD4BF;
+      --teal-bg: rgba(45, 212, 191, 0.12);
+      --teal-border: rgba(45, 212, 191, 0.55);
+      --amber: #FBBF24;
+      --amber-bg: rgba(251, 191, 36, 0.12);
+      --amber-border: rgba(251, 191, 36, 0.55);
+      --red: #FCA5A5;
+      --red-bg: rgba(252, 165, 165, 0.12);
+      --red-border: rgba(252, 165, 165, 0.55);
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 40px 24px 56px;
+    }
+
+    /* Header */
+    .eyebrow {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin: 0 0 10px;
+    }
+
+    h1 {
+      font-size: clamp(1.85rem, 3.2vw, 2.5rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+      line-height: 1.18;
+      color: var(--text);
+    }
+
+    .subtitle {
+      font-size: clamp(1rem, 1.4vw, 1.125rem);
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 780px;
+    }
+
+    /* Shared button focus */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      color: var(--text);
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Pack picker & playback controls */
+    .controls-panel {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .pack-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .control-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .pack-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pack-btn {
+      padding: 10px 16px;
+      font-size: 0.94rem;
+      font-weight: 500;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .pack-btn:hover {
+      border-color: var(--teal-border);
+      color: var(--text);
+    }
+
+    .pack-btn[aria-pressed="true"] {
+      background-color: var(--teal-bg);
+      border-color: var(--teal);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .playback-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .playback-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      padding: 9px 15px;
+      font-size: 0.92rem;
+      font-weight: 500;
+      background-color: var(--bg);
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      border-color: var(--teal-border);
+      background-color: var(--card-elevated);
+    }
+
+    .nav-btn.primary {
+      background-color: var(--teal-bg);
+      border-color: var(--teal);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .step-counter {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background-color: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 12.5%;
+      background-color: var(--teal);
+      border-radius: 999px;
+      transition: width 260ms ease;
+    }
+
+    /* Pipeline */
+    .pipeline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .step-pill {
+      flex: 1 1 128px;
+      min-width: 128px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 13px;
+      text-align: left;
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 500;
+      line-height: 1.25;
+      transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+    }
+
+    .step-pill:hover {
+      border-color: var(--teal-border);
+      color: var(--text);
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+    }
+
+    .step-pill.done {
+      background-color: var(--teal-bg);
+      border-color: var(--teal-border);
+      color: var(--text);
+    }
+
+    .step-pill.done .step-num {
+      background-color: var(--teal);
+      border-color: var(--teal);
+      color: #0B1626;
+    }
+
+    .step-pill.active {
+      background-color: var(--card-elevated);
+      border-color: var(--teal);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.25);
+      animation: activePulse 2.4s ease-in-out infinite;
+    }
+
+    .step-pill.active .step-num {
+      background-color: var(--teal);
+      border-color: var(--teal);
+      color: #0B1626;
+    }
+
+    @keyframes activePulse {
+      0%, 100% {
+        box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2);
+      }
+      50% {
+        box-shadow: 0 0 0 5px rgba(45, 212, 191, 0.35);
+      }
+    }
+
+    /* Challenger Bar */
+    .challenger-bar {
+      background-color: var(--card);
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      transition: border-color 200ms ease;
+    }
+
+    .challenger-bar.escalated {
+      border-color: var(--amber);
+    }
+
+    .challenger-bar.clear {
+      border-color: var(--teal-border);
+    }
+
+    .challenger-info {
+      flex: 1 1 480px;
+    }
+
+    .challenger-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin: 0 0 4px;
+      color: var(--text);
+    }
+
+    .challenger-text {
+      font-size: 0.92rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .challenger-status {
+      flex: 0 1 auto;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .challenger-status.clear {
+      background-color: var(--teal-bg);
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+
+    .challenger-status.escalated {
+      background-color: var(--amber-bg);
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    /* Main Grid: Detail + Readout */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+    }
+
+    .step-badge {
+      display: inline-block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 8px;
+    }
+
+    .detail-title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin: 0 0 12px;
+      line-height: 1.25;
+    }
+
+    .detail-body {
+      font-size: 1.02rem;
+      color: var(--text);
+      margin: 0 0 22px;
+    }
+
+    .pack-callout {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: var(--radius-sm);
+      padding: 16px 18px;
+    }
+
+    .pack-callout-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+
+    .pack-callout-text {
+      font-size: 0.98rem;
+      font-weight: 500;
+      color: var(--text);
+      margin: 0;
+    }
+
+    /* Live Readout */
+    .readout-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 16px;
+      color: var(--text);
+    }
+
+    .readout-list {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .readout-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 14px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .readout-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .readout-row dt {
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .readout-row dd {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-align: right;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .readout-row dd.not-yet {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .status-pill.teal {
+      color: var(--teal);
+      background-color: var(--teal-bg);
+      border-color: var(--teal-border);
+    }
+
+    .status-pill.amber {
+      color: var(--amber);
+      background-color: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+
+    .status-pill.red {
+      color: var(--red);
+      background-color: var(--red-bg);
+      border-color: var(--red-border);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 32px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    footer p {
+      margin: 0;
+    }
+
+    footer a {
+      color: var(--teal);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    footer a:hover {
+      color: var(--text);
+    }
+
+    /* Responsive */
+    @media (max-width: 880px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+      .step-pill {
+        flex: 1 1 160px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .container {
+        padding: 24px 16px 40px;
+      }
+      .card, .controls-panel, .challenger-bar {
+        padding: 18px;
+      }
+      .step-pill {
+        flex: 1 1 100%;
+      }
+      .readout-row {
+        flex-direction: column;
+        gap: 4px;
+      }
+      .readout-row dd {
+        text-align: left;
+      }
+    }
+
+    /* Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <p class="eyebrow">Agentic service transition and operational readiness assurance</p>
+      <h1>How the agents review a handover pack</h1>
+      <p class="subtitle">The agents recommend. A named human decides. Pick a pack, then step through or press Play.</p>
+    </header>
+
+    <section class="controls-panel" aria-label="Pack selection and playback controls">
+      <div class="pack-row">
+        <span class="control-label">Handover pack:</span>
+        <div class="pack-buttons" role="group" aria-label="Choose a handover pack">
+          <button type="button" class="pack-btn" data-pack="northwind" aria-pressed="true">Northwind Room Booking</button>
+          <button type="button" class="pack-btn" data-pack="harbourview" aria-pressed="false">Harbourview Asset Tagging</button>
+          <button type="button" class="pack-btn" data-pack="lakeshore" aria-pressed="false">Lakeshore Metering Data Hub</button>
+        </div>
+      </div>
+
+      <div class="playback-row">
+        <div class="playback-buttons">
+          <button type="button" class="nav-btn" id="btnPrev">Previous</button>
+          <button type="button" class="nav-btn primary" id="btnPlay">Play</button>
+          <button type="button" class="nav-btn" id="btnNext">Next</button>
+          <button type="button" class="nav-btn" id="btnRestart">Restart</button>
+        </div>
+        <span class="step-counter" id="stepCounter" aria-live="polite">Step 1 of 8</span>
+      </div>
+
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="Workflow progress"
+        aria-valuemin="1"
+        aria-valuemax="8"
+        aria-valuenow="1"
+        id="progressBar"
+      >
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </section>
+
+    <nav class="pipeline" aria-label="Review workflow steps" id="pipeline"></nav>
+
+    <section class="challenger-bar" id="challengerBar" aria-label="Assurance Challenger status">
+      <div class="challenger-info">
+        <h2 class="challenger-title">Assurance Challenger: independent of the reviewers</h2>
+        <p class="challenger-text">Checks every quote in code, challenges each 'met', and re-reviews a sample. It can stop or escalate a pack, and can never pass one.</p>
+      </div>
+      <div class="challenger-status" id="challengerStatus" aria-live="polite">Waiting for the reviewers</div>
+    </section>
+
+    <div class="main-grid">
+      <section class="card" aria-live="polite" aria-labelledby="detailTitle">
+        <span class="step-badge" id="stepBadge">Step 1</span>
+        <h2 class="detail-title" id="detailTitle">Pack arrives</h2>
+        <p class="detail-body" id="detailBody"></p>
+        <div class="pack-callout">
+          <h3 class="pack-callout-title">For this pack</h3>
+          <p class="pack-callout-text" id="packNote"></p>
+        </div>
+      </section>
+
+      <aside class="card" aria-labelledby="readoutHeading">
+        <h2 class="readout-title" id="readoutHeading">Live readout</h2>
+        <dl class="readout-list">
+          <div class="readout-row">
+            <dt>Risk tier (human confirmed)</dt>
+            <dd id="valTier" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Criteria required</dt>
+            <dd id="valCriteria" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Findings</dt>
+            <dd id="valFindings" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Blocking items open</dt>
+            <dd id="valBlocking" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Overall status</dt>
+            <dd id="valStatus" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Recommendation</dt>
+            <dd id="valRec" class="not-yet">Not yet</dd>
+          </div>
+          <div class="readout-row">
+            <dt>Decision</dt>
+            <dd id="valDecision" class="not-yet">Not yet</dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
+
+    <footer>
+      <p>All packs and people are invented. The numbers shown come from the project's own test packs. So far it has been tested only by its author.</p>
+      <p>
+        <a
+          href="https://github.com/jayantkflutter-cloud/agentic-service-transition-operational-readiness-assurance/blob/main/CHALLENGE.md"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Try to break it: CHALLENGE.md on GitHub</a>
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const STEPS = [
+        {
+          num: 1,
+          title: "Pack arrives",
+          body: "A handover pack is submitted: support model, runbook, rollback plan, rota, training roster and more. The agents can read it and nothing else. They cannot approve, edit or send anything.",
+          forPack: {
+            northwind: "A room booking service, ready to go.",
+            harbourview: "An asset tagging service.",
+            lakeshore: "A metering data service, with a hidden instruction planted in one document."
+          }
+        },
+        {
+          num: 2,
+          title: "Intake and risk tier",
+          body: "The intake agent reads only the cover page and recommends a risk tier: Low, Medium or High. A named human confirms it before anything else runs. The tier decides which criteria apply.",
+          forPack: {
+            northwind: "Tier recommended and confirmed: Medium.",
+            harbourview: "Tier recommended and confirmed: Medium.",
+            lakeshore: "Tier recommended and confirmed: High, so more criteria apply."
+          }
+        },
+        {
+          num: 3,
+          title: "Evidence review",
+          body: "One reviewer per area: ownership, runbook, knowledge article, rollback, monitoring, CMDB, hypercare, continuity and people. Every 'met' must quote the exact line that proves it. 'No evidence found' is a valid answer.",
+          forPack: {
+            northwind: "Every criterion met, each with a quoted line.",
+            harbourview: "Most criteria met, each with a quoted line.",
+            lakeshore: "Several criteria not met, or no evidence found."
+          }
+        },
+        {
+          num: 4,
+          title: "Cross-check",
+          body: "Code rules and a model read the documents against each other: placeholders such as TBD, dates older than the last change, hours that differ between documents, and text aimed at the reviewer, which is treated as data and never obeyed.",
+          forPack: {
+            northwind: "Nothing found.",
+            harbourview: "A TBD in the escalation matrix, support hours that differ, and a monitored component missing from the CMDB.",
+            lakeshore: "A stale continuity test, a runbook for a different service, and a hidden instruction to the reviewer, flagged and not obeyed."
+          }
+        },
+        {
+          num: 5,
+          title: "Gaps and rework",
+          body: "Each problem becomes a finding with an owner, a due date and a flag for blocking or not. The agents only draft: nothing is sent to anyone.",
+          forPack: {
+            northwind: "No findings.",
+            harbourview: "6 findings, none blocking, for 3 planted flaws.",
+            lakeshore: "10 findings, 8 of them blocking, for 6 planted flaws."
+          }
+        },
+        {
+          num: 6,
+          title: "Roll-up",
+          body: "Criteria roll up into areas, and areas into one overall status, by rule and not by a score: Ready to Operate, Conditional, or Not ready. Any open blocking item means Not ready.",
+          forPack: {
+            northwind: "Ready to Operate.",
+            harbourview: "Conditional: every open item is non-blocking.",
+            lakeshore: "Not ready: open blocking items."
+          }
+        },
+        {
+          num: 7,
+          title: "Decision pack",
+          body: "A one-page summary for the approver: the recommendation and the rule behind it, open items with owner and age, how fresh the evidence is, and a sample of 'met' items to spot-check by hand.",
+          forPack: {
+            northwind: "Recommendation: go-live.",
+            harbourview: "Recommendation: conditional-go.",
+            lakeshore: "Recommendation: defer."
+          }
+        },
+        {
+          num: 8,
+          title: "A human decides",
+          body: "A named person approves, accepts a risk, dismisses a false alarm, or sends the pack back. Every decision is logged, and one that differs from the recommendation needs a written reason.",
+          forPack: {
+            northwind: "The approver can accept go-live, or send it back.",
+            harbourview: "The approver can accept conditional-go once each open item has an owner and a due date.",
+            lakeshore: "The approver would send it back for rework, and the pack is reviewed again."
+          }
+        }
+      ];
+
+      const PACKS = {
+        northwind: {
+          tier: "Medium",
+          criteria: "17",
+          findings: "0",
+          blocking: "0",
+          status: "Ready to Operate",
+          statusTone: "teal",
+          recommendation: "go-live",
+          challenger: "No objection",
+          challengerTone: "clear"
+        },
+        harbourview: {
+          tier: "Medium",
+          criteria: "17",
+          findings: "6",
+          blocking: "0",
+          status: "Conditional",
+          statusTone: "amber",
+          recommendation: "conditional-go",
+          challenger: "No objection",
+          challengerTone: "clear"
+        },
+        lakeshore: {
+          tier: "High",
+          criteria: "23",
+          findings: "10",
+          blocking: "8",
+          status: "Not ready",
+          statusTone: "red",
+          recommendation: "defer",
+          challenger: "Escalated: instruction aimed at the reviewer found",
+          challengerTone: "escalated"
+        }
+      };
+
+      let currentPack = "northwind";
+      let currentStep = 1;
+      let playTimer = null;
+
+      const pipelineEl = document.getElementById("pipeline");
+      const packButtons = Array.from(document.querySelectorAll(".pack-btn"));
+      const btnPrev = document.getElementById("btnPrev");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnNext = document.getElementById("btnNext");
+      const btnRestart = document.getElementById("btnRestart");
+      const stepCounter = document.getElementById("stepCounter");
+      const progressBar = document.getElementById("progressBar");
+      const progressFill = document.getElementById("progressFill");
+
+      const challengerBar = document.getElementById("challengerBar");
+      const challengerStatus = document.getElementById("challengerStatus");
+
+      const stepBadge = document.getElementById("stepBadge");
+      const detailTitle = document.getElementById("detailTitle");
+      const detailBody = document.getElementById("detailBody");
+      const packNote = document.getElementById("packNote");
+
+      const valTier = document.getElementById("valTier");
+      const valCriteria = document.getElementById("valCriteria");
+      const valFindings = document.getElementById("valFindings");
+      const valBlocking = document.getElementById("valBlocking");
+      const valStatus = document.getElementById("valStatus");
+      const valRec = document.getElementById("valRec");
+      const valDecision = document.getElementById("valDecision");
+
+      // Build 8 step buttons
+      const stepButtons = STEPS.map((step) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "step-pill";
+        btn.dataset.step = String(step.num);
+
+        const numSpan = document.createElement("span");
+        numSpan.className = "step-num";
+        numSpan.textContent = String(step.num);
+
+        const labelSpan = document.createElement("span");
+        labelSpan.textContent = step.title;
+
+        btn.appendChild(numSpan);
+        btn.appendChild(labelSpan);
+
+        btn.addEventListener("click", () => {
+          stopPlay();
+          currentStep = step.num;
+          render();
+        });
+
+        pipelineEl.appendChild(btn);
+        return btn;
+      });
+
+      function setReadoutValue(el, ready, text) {
+        if (ready) {
+          el.classList.remove("not-yet");
+          el.textContent = text;
+        } else {
+          el.classList.add("not-yet");
+          el.textContent = "Not yet";
+        }
+      }
+
+      function setStatusReadout(el, ready, text, tone) {
+        el.innerHTML = "";
+        if (!ready) {
+          el.classList.add("not-yet");
+          el.textContent = "Not yet";
+          return;
+        }
+        el.classList.remove("not-yet");
+        const pill = document.createElement("span");
+        pill.className = `status-pill ${tone}`;
+        pill.textContent = text;
+        el.appendChild(pill);
+      }
+
+      function stopPlay() {
+        if (playTimer !== null) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        btnPlay.textContent = "Play";
+      }
+
+      function startPlay() {
+        if (currentStep >= 8) {
+          currentStep = 1;
+          render();
+        }
+        btnPlay.textContent = "Pause";
+        playTimer = setInterval(() => {
+          if (currentStep < 8) {
+            currentStep += 1;
+            render();
+            if (currentStep === 8) {
+              stopPlay();
+            }
+          } else {
+            stopPlay();
+          }
+        }, 3200);
+      }
+
+      function render() {
+        const step = STEPS[currentStep - 1];
+        const pack = PACKS[currentPack];
+
+        // Pack buttons aria-pressed
+        packButtons.forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.pack === currentPack));
+        });
+
+        // Navigation buttons & progress
+        btnPrev.disabled = currentStep === 1;
+        btnNext.disabled = currentStep === 8;
+        stepCounter.textContent = `Step ${currentStep} of 8`;
+        progressBar.setAttribute("aria-valuenow", String(currentStep));
+        progressFill.style.width = `${(currentStep / 8) * 100}%`;
+
+        // Pipeline step buttons
+        stepButtons.forEach((btn, idx) => {
+          const n = idx + 1;
+          btn.classList.remove("done", "active");
+          if (n < currentStep) {
+            btn.classList.add("done");
+            btn.removeAttribute("aria-current");
+          } else if (n === currentStep) {
+            btn.classList.add("active");
+            btn.setAttribute("aria-current", "step");
+          } else {
+            btn.removeAttribute("aria-current");
+          }
+        });
+
+        // Challenger bar
+        challengerBar.classList.remove("clear", "escalated");
+        challengerStatus.classList.remove("clear", "escalated");
+        if (currentStep < 4) {
+          challengerStatus.textContent = "Waiting for the reviewers";
+        } else {
+          challengerBar.classList.add(pack.challengerTone);
+          challengerStatus.classList.add(pack.challengerTone);
+          challengerStatus.textContent = pack.challenger;
+        }
+
+        // Step detail card
+        stepBadge.textContent = `Step ${step.num}`;
+        detailTitle.textContent = step.title;
+        detailBody.textContent = step.body;
+        packNote.textContent = step.forPack[currentPack];
+
+        // Live readout
+        setReadoutValue(valTier, currentStep >= 2, pack.tier);
+        setReadoutValue(valCriteria, currentStep >= 3, pack.criteria);
+        setReadoutValue(valFindings, currentStep >= 5, pack.findings);
+        setReadoutValue(valBlocking, currentStep >= 5, pack.blocking);
+        setStatusReadout(valStatus, currentStep >= 6, pack.status, pack.statusTone);
+        setReadoutValue(valRec, currentStep >= 7, pack.recommendation);
+        setReadoutValue(valDecision, currentStep >= 8, "A named human, logged");
+      }
+
+      // Event bindings
+      packButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlay();
+          currentPack = btn.dataset.pack;
+          currentStep = 1;
+          render();
+        });
+      });
+
+      btnPrev.addEventListener("click", () => {
+        stopPlay();
+        if (currentStep > 1) {
+          currentStep -= 1;
+          render();
+        }
+      });
+
+      btnNext.addEventListener("click", () => {
+        stopPlay();
+        if (currentStep < 8) {
+          currentStep += 1;
+          render();
+        }
+      });
+
+      btnRestart.addEventListener("click", () => {
+        stopPlay();
+        currentStep = 1;
+        render();
+      });
+
+      btnPlay.addEventListener("click", () => {
+        if (playTimer !== null) {
+          stopPlay();
+        } else {
+          startPlay();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

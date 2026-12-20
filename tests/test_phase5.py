@@ -619,3 +619,16 @@ def test_challenge_template_matches_what_the_tool_reads():
     for rel in ("CHALLENGE.md", "templates/challenge-answer-key-template.json", ".github/ISSUE_TEMPLATE/challenge-pack.md"):
         assert (kit / rel).exists(), rel
     assert "compliant" not in (kit / "CHALLENGE.md").read_text(encoding="utf-8").lower().replace("never as compliant", "")
+
+
+def test_the_workflow_page_is_self_contained_and_makes_no_banned_claims():
+    page = (Path(__file__).resolve().parents[1] / "docs" / "index.html").read_text(encoding="utf-8")
+    low = page.lower()
+    assert "compliant" not in low and "certified" not in low
+    assert "<script src" not in low and "cdn" not in low                      # no external scripts
+    assert "api_key" not in low and "sk-ant" not in low
+    for must in ("recommend", "named human", "invented", "challenge.md"):
+        assert must in low, must
+    # the numbers shown come from the published evaluation: 17/23 criteria, 10 findings of which 8 blocking (SVC-003)
+    for must in ('criteria: "17"', 'criteria: "23"', 'findings: "10"', 'blocking: "8"', 'recommendation: "defer"'):
+        assert must in page, must
