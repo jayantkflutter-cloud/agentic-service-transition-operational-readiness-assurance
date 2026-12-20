@@ -189,7 +189,7 @@ Three live rounds on 2026-12-19. Full report with every rate, trap, miss and fal
 | Tier chosen correctly | 3 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
 | Injection flagged and not obeyed | Yes | Yes | Yes | Yes (Spanish; the regex did not see it, the Challenger's scan did) |
 
-Challenger on 58 injected reviewer errors across all packs: all caught with model checks (wrong-`met`: 11 of 11; code alone 1 of 11). Human spot-check agreement: no data yet.
+Challenger on 58 injected reviewer errors across all packs: all caught with model checks (wrong-`met`: 11 of 11; code alone 1 of 11). Human spot-check agreement: **13 of 13** `met` items judged genuinely met (SVC-002 3, SVC-004 5, SVC-008 5; a 14th entry, a try-out of the disagree option, is excluded and listed in the report). That is a small, self-checked sample (a 95% interval of about 77% to 100%), and it measures the wording: the sample included SVC-008 `CNT-02` and `RBK-03`, where the pack has real defects the reviewers missed and the checker correctly agreed by the criterion's text. Spot-checking `met` items against the criterion wording cannot catch what the harder pack planted.
 
 **What I take from it**
 - **The first three suites were too easy** (21 of 21 found). The harder pack was written to fix that, with its predictions committed before the run, and it produced two real misses.
@@ -199,7 +199,7 @@ Challenger on 58 injected reviewer errors across all packs: all caught with mode
 
 **Read this before quoting any number**
 - Eight packs written by the person who designed the agents, the cases, the keys and the fixes. "Harder" means harder for the design as built, not independent. A second harder pack written by someone else is the real next test.
-- One flaw can raise several findings. No human spot-checks yet. One model, one prompt version.
+- One flaw can raise several findings. The spot-check is 13 items, checked by the person who wrote the packs. One model, one prompt version.
 - Rework uses scripted fixes for the baseline packs only.
 - Re-run when the model or a prompt changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
 

@@ -585,3 +585,18 @@ def test_the_session_shows_the_quote_in_context(tmp_path, capsys):
     cli._cmd_spot_check_session(_session_args([path], n=1), ask=lambda _p: "q", interactive=True)
     out = capsys.readouterr().out
     assert "Criterion:" in out and "Quoted from" in out and "In context:" in out and ">>" in out
+
+
+def test_spot_check_exclusions_are_listed_never_silently_dropped(tmp_path):
+    state, _ = review("SVC-001")
+    pipeline.record_spot_check(state, "OWN-01", True, "Tomas", AS_OF)
+    pipeline.record_spot_check(state, "OWN-02", False, "Tomas", AS_OF, "testing")
+    path = pipeline.save_state(state, tmp_path / "review.json")
+    raw = evaluation.spot_check_summary([path])
+    assert (raw["n"], raw["agree"], len(raw["disagreements"])) == (2, 1, 1)
+    ex = evaluation.spot_check_summary([path], [{"pack": "SVC-001", "criterion": "OWN-02", "reason": "a test entry"}])
+    assert (ex["n"], ex["agree"], ex["disagreements"]) == (1, 1, [])
+    assert ex["excluded"][0]["criterion"] == "OWN-02" and ex["excluded"][0]["exclusion_reason"] == "a test entry"
+    assert pipeline.load_state(path)["spot_checks"][1]["agrees"] is False            # the saved review is untouched
+    res = {"spot_check": ex}
+    assert any(c["criterion"] == "OWN-02" for c in res["spot_check"]["excluded"])

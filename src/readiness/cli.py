@@ -130,6 +130,13 @@ def _cmd_challenge(a: argparse.Namespace) -> int:
     return 0
 
 
+def _spot_check_exclusions() -> list[dict]:
+    """Optional runs/spot_check_exclusions.json: [{"pack","criterion","reason"}]. Lets the checker withdraw an
+    entry (for example a test entry) without editing the saved review; the report lists every exclusion."""
+    p = Path("runs/spot_check_exclusions.json")
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+
+
 def _cmd_spot_check(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
     pipeline.record_spot_check(state, a.criterion, a.agree, a.by, _today(a.as_of), a.note or "")
@@ -216,7 +223,8 @@ def _cmd_evaluate(a: argparse.Namespace) -> int:
             return 2
     res = evaluation.run_evaluation(a.mode, _today(a.as_of), out / "work", llm,
                                     challenger_model=not a.no_challenger_model,
-                                    wrong_met_per_pack=a.wrong_met_per_pack, spot_check_states=states)
+                                    wrong_met_per_pack=a.wrong_met_per_pack, spot_check_states=states,
+                                    spot_check_exclusions=_spot_check_exclusions())
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     text = evaluation.render_report(res)

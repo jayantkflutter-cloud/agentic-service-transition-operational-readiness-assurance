@@ -2,7 +2,7 @@
 
 Risks and limits of the agents themselves, organised by the Govern, Map, Measure, Manage functions of the NIST AI RMF (this write-up is **aligned with** that framework; no certification is claimed).
 
-Version 0.5 (see the review log), first drafted 2026-12-19. Owner: Jayant Kumar (the human operator). Next review: after the first live evaluation, and after any change to a prompt version, the model, or the criteria.
+Version 0.6 (see the review log), first drafted 2026-12-19. Owner: Jayant Kumar (the human operator). Next review: after the first live evaluation, and after any change to a prompt version, the model, or the criteria.
 
 **Read this first.** The likelihood and impact ratings below are first-draft judgements, not measurements. Three small live rounds have been run (Sonnet 5.5, 8 invented packs, 28 planted flaws; see [`EVALUATION.md`](EVALUATION.md)). The first 21 were all found; the harder pack missed 2 of 7. The sample is too small to call any control proven; controls marked *offline-tested* were otherwise proven only against a scripted fake model.
 
@@ -81,7 +81,7 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 | Challenger catch rate on injected errors, code-only vs with model | R3, R4, R12 | Run once: code-only 1/4 wrong-`met`, all other types 100%; with model checks 21/21 |
 | Challenger outcomes on the reviewers' own output (a stop may be a real reviewer error) | R3, R12 | Run once: as expected on all 3 packs, no stops |
 | Rework cycles and defects found before the gate | R5 | Run once: 1 cycle each; scripted fixes, so indicative only |
-| Human spot-check agreement with `met` items | R4, R6 | No data recorded |
+| Human spot-check agreement with `met` items | R4, R6 | Run: 13 of 13 agreed (a 14th, a try-out entry, excluded and listed). Small, self-checked, and wording-based: it agreed on SVC-008 `CNT-02` and `RBK-03`, where the pack has defects the reviewers missed, so it cannot show the absence of wrong passes |
 
 **Re-measure when:** a prompt version changes, the model or its settings change, criteria or thresholds change, a new flaw type is added, or a real pack shows a miss.
 
@@ -91,7 +91,7 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 
 **Treatment.** Each risk's control is in the register above. The two highest-priority open items before any real use:
 
-1. **R4 and R6, wrong passes and over-trust.** Rounds 1 and 2 found all 21 planted flaws, so they could not show a wrong-pass rate. Round 3's harder pack produced the first two real misses (a test result whose own arithmetic fails its objective; an RPO the backup schedule cannot meet), so wrong passes are now observed, not hypothetical, but one pack is too few to give a rate. Record human spot-checks (`readiness spot-check`), get someone else to try to break the agents, and do not rely on the tool's `met` results until a wrong-pass rate is known.
+1. **R4 and R6, wrong passes and over-trust.** Rounds 1 and 2 found all 21 planted flaws, so they could not show a wrong-pass rate. Round 3's harder pack produced the first two real misses (a test result whose own arithmetic fails its objective; an RPO the backup schedule cannot meet), so wrong passes are now observed, not hypothetical, but one pack is too few to give a rate. A first spot-check of 13 `met` items found no disagreement, but it is small, was done by the author, and judges the criterion's wording, so it cannot catch a result that satisfies the wording and is still wrong. Get someone else to spot-check and to try to break the agents, and do not rely on the tool's `met` results until a wrong-pass rate is known.
 2. **R8, data exposure.** Settle data handling before any real pack is sent.
 
 **Monitoring.** Per decision: whether the human agreed with the recommendation (logged), and the spot-check agreement rate. Per change: the evaluation re-run. Per review: the Challenger report beside the review file.
@@ -113,3 +113,4 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 | 2026-12-19 | 0.3 | Hard suite run (3 more packs, 8 traps). R1, R5 and R12 updated with live results and new open gaps: paraphrased injection not independently detected by the Challenger, no way to dismiss a false finding, context-blind rules. Ratings unchanged |
 | 2026-12-19 | 0.4 | Round 2: rules made context-aware, Challenger injection scan, human dismissal, harness scores reasons and findings; hold-out pack SVC-007 (predictions committed before the fixes). R1, R5, R11, R12 and the measure table updated. Ratings unchanged. 21 of 21 planted flaws found, so the cases are still too easy; remaining weaknesses listed in `hard-cases.md` |
 | 2026-12-19 | 0.5 | Round 3: harder pack SVC-008 (predictions committed before the run). First real misses: 2 of 7 (arithmetic inside a test result; RPO vs backup schedule). R4 (wrong `met`) and the measure table updated; ratings unchanged. Harness limits found (one detector per flaw; traps scored per detector) led to a second, labelled re-scored view, with the original scoring kept; no model call was repeated |
+| 2026-12-19 | 0.6 | First human spot-check: 13 of 13 `met` items agreed (1 try-out entry excluded and listed). Interactive spot-check session added. R4/R6 evidence updated; ratings unchanged. Limits: self-checked, wording-based, n=13 |

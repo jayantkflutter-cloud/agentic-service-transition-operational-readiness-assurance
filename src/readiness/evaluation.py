@@ -354,21 +354,36 @@ def run_injections(state: dict, pack: PackReader, chal_llm: LLM | None, per_pack
 
 # ------------------------------------------------------------------ spot-check
 
-def spot_check_summary(state_paths: list[Path]) -> dict:
-    checks = []
+def spot_check_summary(state_paths: list[Path], exclusions: list[dict] | None = None) -> dict:
+    """Human verdicts on `met` items. `exclusions` (runs/spot_check_exclusions.json) lets the checker
+    withdraw an entry without anyone editing the saved review: each is listed in the report with
+    its reason, never silently dropped."""
+    exclusions = exclusions or []
+    checks, excluded, by_pack = [], [], {}
     for p in state_paths:
-        checks += pipeline.load_state(p).get("spot_checks", [])
+        st = pipeline.load_state(p)
+        for c in st.get("spot_checks", []):
+            row = {**c, "pack": st["service_id"]}
+            ex = next((e for e in exclusions if e["pack"] == st["service_id"] and e["criterion"] == c["criterion"]), None)
+            if ex:
+                excluded.append({**row, "exclusion_reason": ex["reason"]})
+                continue
+            checks.append(row)
+            b = by_pack.setdefault(st["service_id"], {"n": 0, "agree": 0})
+            b["n"] += 1
+            b["agree"] += bool(c["agrees"])
     n = len(checks)
     agree = sum(1 for c in checks if c["agrees"])
-    return {"n": n, "agree": agree, "rate": (agree / n) if n else None,
-            "disagreements": [c for c in checks if not c["agrees"]]}
+    return {"n": n, "agree": agree, "rate": (agree / n) if n else None, "by_pack": by_pack,
+            "checked": [f"{c['pack']} {c['criterion']}" for c in checks],
+            "disagreements": [c for c in checks if not c["agrees"]], "excluded": excluded}
 
 
 # ------------------------------------------------------------------ driver
 
 def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None = None,
                    challenger_model: bool = True, wrong_met_per_pack: int = 2,
-                   spot_check_states: list[Path] | None = None) -> dict:
+                   spot_check_states: list[Path] | None = None, spot_check_exclusions: list[dict] | None = None) -> dict:
     if mode not in ("live", "oracle"):
         raise ValueError("mode must be 'live' or 'oracle'")
     if mode == "live" and live_llm is None:
@@ -465,7 +480,7 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
         if not r["caught_with_model"]:
             k["missed"].append(f"{r['pack']} {r['criterion'] or ''}".strip())
     res["injected_errors"] = by_kind
-    res["spot_check"] = spot_check_summary(spot_check_states or [])
+    res["spot_check"] = spot_check_summary(spot_check_states or [], spot_check_exclusions)
     if live_llm is not None:
         res["backend"] = getattr(live_llm, "backend", "unknown")
         seen = sorted(getattr(live_llm, "models_seen", set()) or {c.get("model") for c in live_llm.calls if c.get("model")})
@@ -605,8 +620,14 @@ def render_report(res: dict) -> str:
     sc = res["spot_check"]
     L += ["", "## Human spot-check agreement with `met` items", "",
           (f"{sc['agree']}/{sc['n']} ({_pct(sc['rate'])}) agreed." if sc["n"] else
-           "No human spot-checks recorded yet. Use `readiness spot-check` on a saved review, then re-run."), ""]
+           "No human spot-checks recorded yet. Use `readiness spot-check-session` on saved reviews, then re-run."), ""]
+    if sc["n"]:
+        L += ["Per pack: " + "; ".join(f"{k} {v['agree']}/{v['n']}" for k, v in sc["by_pack"].items()) + ".",
+              "Items checked: " + ", ".join(sc["checked"]) + ".", ""]
     for d in sc["disagreements"]:
-        L.append(f"- Disagreed: {d['criterion']} ({d['by']}, {d['as_of']}) {d['note']}")
+        L.append(f"- Disagreed: {d['pack']} {d['criterion']} ({d['by']}, {d['as_of']}) {d['note']}")
+    for d in sc.get("excluded", []):
+        L.append(f"- EXCLUDED (not counted): {d['pack']} {d['criterion']} recorded as "
+                 f"{'agree' if d['agrees'] else 'disagree'} with note \"{d['note']}\". Reason: {d['exclusion_reason']}")
     L += ["", "## Limits", ""] + [f"- {x}" for x in res["limits"]] + [""]
     return "\n".join(L)
