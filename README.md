@@ -197,6 +197,8 @@ Challenger on 58 injected reviewer errors across all packs: all caught with mode
 - **The original scoring was stricter than reality in places, so I added a second, labelled view.** The harness mapped each flaw to one detector, so a correct second detection counted as a miss plus a false alarm, and it scored traps per detector, not per finding. The re-scored view lets a key name extra detectors and forgives a trap only when the firing detector is a planted flaw's own detection. It changed only SVC-008 (flaws found 4 to 5 of 7, unexplained findings 3 to 0, traps fallen for 3 to 0), used no new model calls, and the report lists every change. It was designed after the fact by the person who wrote the key, so quote the original numbers first.
 - **Round 2 fixes** (context-aware rules, the Challenger's own injection scan, human dismissal) still stand: the rules fixed one of three new surface forms in the hold-out, and a surviving rule false alarm still makes the Challenger `stop` a correct result until a human dismisses it.
 
+**See how it works:** a [click-through walkthrough](https://jayantkflutter-cloud.github.io/agentic-service-transition-operational-readiness-assurance/) follows three invented packs from arrival to a human decision (no install needed).
+
 **Want to test it?** Everything above was tested by its own author. [`CHALLENGE.md`](CHALLENGE.md) explains how to write a pack with hidden flaws and have the agents review it blind, with the result published either way.
 
 **Read this before quoting any number**

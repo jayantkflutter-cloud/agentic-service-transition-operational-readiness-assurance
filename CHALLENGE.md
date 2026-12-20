@@ -6,6 +6,8 @@ This project is a team of recommend-only AI agents that check a service handover
 
 It costs you nothing but your time (about 30 to 60 minutes). You do not need to run any code or have an AI subscription.
 
+New to the project? The [click-through walkthrough](https://jayantkflutter-cloud.github.io/agentic-service-transition-operational-readiness-assurance/) shows the workflow in about a minute.
+
 ## What I have measured so far, and why it is not enough
 
 - 8 invented packs, 28 planted flaws, one model (Claude Sonnet 5.5), one prompt version. Full numbers and every miss: [`docs/EVALUATION.md`](docs/EVALUATION.md).
