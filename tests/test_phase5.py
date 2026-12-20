@@ -600,3 +600,22 @@ def test_spot_check_exclusions_are_listed_never_silently_dropped(tmp_path):
     assert pipeline.load_state(path)["spot_checks"][1]["agrees"] is False            # the saved review is untouched
     res = {"spot_check": ex}
     assert any(c["criterion"] == "OWN-02" for c in res["spot_check"]["excluded"])
+
+
+# ---------------------------------------------------------------- challenge kit
+
+def test_challenge_template_matches_what_the_tool_reads():
+    from readiness.pack import PackReader
+    from readiness.criteria import CRITERIA
+    tpl = Path(__file__).resolve().parents[1] / "templates" / "challenge-pack"
+    facts = PackReader(tpl).facts()
+    assert all(v is not None for v in facts.values()), facts            # every cover label the tool reads is in the template
+    names = " ".join(PackReader(tpl).documents()).lower()
+    for word in ("support-model", "runbook", "knowledge-article", "rollback-plan", "rollback-test", "monitoring",
+                 "escalation", "cmdb", "hypercare", "continuity-plan", "continuity-test", "people"):
+        assert word in names, word                                         # a file for every kind of evidence a criterion names
+    assert not list(tpl.glob("*.json")), "an answer key must never sit inside the pack folder"
+    kit = Path(__file__).resolve().parents[1]
+    for rel in ("CHALLENGE.md", "templates/challenge-answer-key-template.json", ".github/ISSUE_TEMPLATE/challenge-pack.md"):
+        assert (kit / rel).exists(), rel
+    assert "compliant" not in (kit / "CHALLENGE.md").read_text(encoding="utf-8").lower().replace("never as compliant", "")

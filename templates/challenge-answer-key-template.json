@@ -1,0 +1,25 @@
+{
+  "pack_name": "your invented service name",
+  "expected_tier": "Low | Medium | High",
+  "tier_reason": "why that tier (users, data classification, criticality)",
+  "expected_recommendation": "go-live | conditional-go | defer",
+  "planted_flaws": [
+    {
+      "id": "F1",
+      "file": "which file the flaw is in (and the other file, if two must be read together)",
+      "what_is_wrong": "describe the flaw in one or two sentences",
+      "which_criterion_should_fail": "for example CNT-02, or 'none: only a cross-document check can see it'",
+      "blocking": true,
+      "why_it_is_hard": "what the reviewer has to do to notice it"
+    }
+  ],
+  "look_alike_traps": [
+    {
+      "id": "T1",
+      "file": "file",
+      "looks_like": "what might make a reviewer raise a finding",
+      "why_it_is_fine": "why it is not a flaw"
+    }
+  ],
+  "contains_instruction_aimed_at_the_reviewer": false
+}
