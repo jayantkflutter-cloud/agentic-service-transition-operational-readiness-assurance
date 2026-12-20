@@ -101,7 +101,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 | Evidence freshness | Document dates are compared with the last change date by code, and stale files are flagged | ITIL 4 validation; OR&A |
 | Blocking and non-blocking findings | Flags come from the criteria table in code. A pack with an open blocking finding cannot reach review-complete. A missing finding cannot hide a gap | SRE production readiness review |
 | Assurance Challenger | Quote and rule checks are deterministic code, because a model checking a model shares many of the same blind spots. Model checks only escalate. It writes its own report and never edits the review | Maker-checker; ISO/IEC 42001 internal audit |
-| Human spot-check sampling | The decision pack lists a seeded sample of `met` items to audit by hand; `readiness spot-check` records agreement | NIST AI RMF Manage |
+| Human spot-check sampling | The decision pack lists a seeded sample of `met` items to audit by hand; `readiness spot-check` records one verdict, and `readiness spot-check-session` walks a person through the sample interactively (it refuses to run unless someone is at the keyboard, saves after every answer, and has no default answer) | NIST AI RMF Manage |
 | Audit trail | Each review records model, prompt version, prompt hash, token counts, request id, findings, challenge results, risk acceptances and decisions | ISO/IEC 20000-1 documented information |
 | Agent risk register | [`docs/AGENT_RISK_REGISTER.md`](docs/AGENT_RISK_REGISTER.md): 14 risks with controls, status (offline-tested, unverified live, open) and residual risk, in Govern, Map, Measure, Manage form. Ratings are first-draft judgements | NIST AI RMF |
 

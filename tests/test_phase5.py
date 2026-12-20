@@ -539,3 +539,49 @@ def test_rescoring_changes_no_number_for_the_earlier_suites(oracle_run):
         assert rs["flaws"]["caught"] == rs["flaws"]["caught_rescored"]
         assert rs["findings"]["unexplained"] == rs["findings"]["unexplained_rescored"]
         assert rs["traps"]["fell_for"] == rs["traps"]["fell_for_rescored"]
+
+
+# ---------------------------------------------------------------- interactive spot-check session
+
+def _session_args(paths, by="Tomas Reyes", n=5):
+    import argparse
+    return argparse.Namespace(states=[str(p) for p in paths], by=by, n=n, as_of="2026-12-19")
+
+
+def test_spot_check_session_records_only_what_the_person_answers(tmp_path):
+    from readiness import cli
+    state, _ = review("SVC-001")
+    path = pipeline.save_state(state, tmp_path / "review.json")
+    sample = [i["criterion"] for i in decision.spot_check_sample(state, 3)]
+    answers = iter(["x", "a", "d", "", "the quote is about another team", "s"])      # junk, agree, disagree (no note, then a note), skip
+    rc = cli._cmd_spot_check_session(_session_args([path], n=3), ask=lambda _p: next(answers), interactive=True)
+    saved = pipeline.load_state(path)["spot_checks"]
+    assert rc == 0 and [(c["criterion"], c["agrees"]) for c in saved] == [(sample[0], True), (sample[1], False)]
+    assert saved[1]["note"] == "the quote is about another team" and all(c["by"] == "Tomas Reyes" for c in saved)
+
+
+def test_spot_check_session_refuses_without_a_person_and_resumes_where_it_left_off(tmp_path):
+    from readiness import cli
+    state, _ = review("SVC-001")
+    path = pipeline.save_state(state, tmp_path / "review.json")
+    boom = lambda _p: (_ for _ in ()).throw(AssertionError("must not prompt"))
+    assert cli._cmd_spot_check_session(_session_args([path]), ask=boom, interactive=False) == 2     # script / pipe
+    assert "spot_checks" not in pipeline.load_state(path)
+    first = iter(["a", "q"])                                                                          # one answer, then quit
+    cli._cmd_spot_check_session(_session_args([path], n=3), ask=lambda _p: next(first), interactive=True)
+    assert len(pipeline.load_state(path)["spot_checks"]) == 1
+    seen = []
+    rest = iter(["s", "s"])
+    cli._cmd_spot_check_session(_session_args([path], n=3), ask=lambda p: (seen.append(p), next(rest))[1], interactive=True)
+    assert len(seen) == 2                                                                             # the answered item is not asked again
+    assert cli._cmd_spot_check_session(_session_args([path], by=" "), ask=boom, interactive=True) == 2
+
+
+def test_the_session_shows_the_quote_in_context(tmp_path, capsys):
+    from readiness import cli
+    state, _ = review("SVC-001")
+    state["pack"] = "data/packs/SVC-001-northwind-room-booking"
+    path = pipeline.save_state(state, tmp_path / "review.json")
+    cli._cmd_spot_check_session(_session_args([path], n=1), ask=lambda _p: "q", interactive=True)
+    out = capsys.readouterr().out
+    assert "Criterion:" in out and "Quoted from" in out and "In context:" in out and ">>" in out

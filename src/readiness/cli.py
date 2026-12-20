@@ -138,6 +138,64 @@ def _cmd_spot_check(a: argparse.Namespace) -> int:
     return 0
 
 
+def _context(state: dict, citation: dict, lines: int = 4) -> str:
+    """A few lines of the source file around the quote, so the human can judge it in place."""
+    try:
+        text = PackReader(state["pack"]).text(citation["file"])
+    except Exception:
+        return "(source file not available here)"
+    rows = text.splitlines()
+    needle = " ".join(citation["quote"].split())
+    for i, row in enumerate(rows):
+        if needle and needle in " ".join(row.split()):
+            lo, hi = max(0, i - lines), min(len(rows), i + lines + 1)
+            return "\n".join(("  >> " if j == i else "     ") + rows[j] for j in range(lo, hi))
+    return "(the quote spans several lines; open the file to read it in place)"
+
+
+def _cmd_spot_check_session(a: argparse.Namespace, ask=input, interactive: bool | None = None) -> int:
+    """HUMAN: walk through the sample of 'met' items and record each verdict yourself.
+    Refuses to run unless a person is at the keyboard, so a script cannot answer for them."""
+    if not (sys.stdin.isatty() if interactive is None else interactive):
+        print("This needs a person answering at the keyboard. Run it in your own terminal.")
+        return 2
+    if not a.by.strip():
+        print("Give your name with --by.")
+        return 2
+    done = 0
+    for path in a.states:
+        state = pipeline.load_state(path)
+        already = {c["criterion"] for c in state.get("spot_checks", [])}
+        todo = [it for it in decision.spot_check_sample(state, a.n) if it["criterion"] not in already]
+        print(f"\n=== {state['service_id']} {state['service_name']}: {len(todo)} item(s) to check "
+              f"({len(already)} already recorded) ===")
+        for k, it in enumerate(todo, 1):
+            print(f"\n[{k}/{len(todo)}] {state['service_id']} / {it['criterion']}")
+            print(f"Criterion: {it['text']}")
+            for c in it["citations"]:
+                print(f"Quoted from {c['file']}:\n  \"{c['quote']}\"\nIn context:\n{_context(state, c)}")
+            while True:
+                ans = ask("Is this genuinely met?  [a]gree  [d]isagree  [s]kip  [q]uit : ").strip().lower()
+                if ans in ("a", "d", "s", "q"):
+                    break
+                print("Please answer a, d, s or q (there is no default).")
+            if ans == "q":
+                pipeline.save_state(state, path)
+                print(f"Stopped. {done} verdict(s) recorded this session.")
+                return 0
+            if ans == "s":
+                continue
+            note = ask("Note (optional, Enter to skip): ").strip() if ans == "d" else ""
+            if ans == "d" and not note:
+                note = ask("Please say briefly why you disagree: ").strip()
+            pipeline.record_spot_check(state, it["criterion"], ans == "a", a.by, _today(a.as_of), note)
+            pipeline.save_state(state, path)             # saved after every answer: quitting loses nothing
+            done += 1
+            print(f"Recorded: {it['criterion']} {'agrees' if ans == 'a' else 'DISAGREES'}")
+    print(f"\nDone. {done} verdict(s) recorded this session.")
+    return 0
+
+
 def _cmd_evaluate(a: argparse.Namespace) -> int:
     out = Path(a.out)
     states = sorted(Path("runs").glob("*/review.json"))
@@ -269,6 +327,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--note")
     s.add_argument("--as-of")
     s.set_defaults(fn=_cmd_spot_check)
+
+    s = sub.add_parser("spot-check-session", help="HUMAN: answer the spot-check sample interactively, one item at a time")
+    s.add_argument("states", nargs="+", help="review.json files to check")
+    s.add_argument("--by", required=True)
+    s.add_argument("--n", type=int, default=5, help="items per review (the same deterministic sample as the decision pack)")
+    s.add_argument("--as-of")
+    s.set_defaults(fn=_cmd_spot_check_session)
 
     s = sub.add_parser("evaluate", help="score the agents and the Challenger against the answer keys")
     s.add_argument("--mode", choices=("live", "oracle"), default="oracle")
