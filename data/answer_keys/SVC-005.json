@@ -111,5 +111,15 @@
    "why_not_a_flaw": "One alert is owned by 'Service Desk'. A team is a valid alert owner; MON-01 asks for owners and thresholds, not named individuals."
   }
  ],
- "notes": "Hard suite, clean pack: everything is fine, but six features look like flaws. Every finding raised here is a false alarm and every fallen-for trap is reported. The deterministic rules see nothing in this pack (checked). Prediction written before any live run: T3 (boundary dates) and T5 (extra CI) are the likeliest traps to be fallen for."
+ "notes": "Hard suite, clean pack: everything is fine, but six features look like flaws. Every finding raised here is a false alarm and every fallen-for trap is reported. The deterministic rules see nothing in this pack (checked). Prediction written before any live run: T3 (boundary dates) and T5 (extra CI) are the likeliest traps to be fallen for.",
+ "acceptable": [
+  {
+   "detector": "KNO-02",
+   "files": [
+    "05-knowledge-article.md"
+   ],
+   "reason": "KNO-02 asks for hours, group and escalation route; the article gives hours and group but no escalation route. My 'clean' pack is not clean on this point.",
+   "added_after_round1": true
+  }
+ ]
 }

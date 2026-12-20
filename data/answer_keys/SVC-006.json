@@ -100,7 +100,8 @@
    "detectors": [
     "XDOC-02"
    ],
-   "why_not_a_flaw": "The knowledge article explains that a referral form legitimately shows 'TBD' in the Clinician field until triage. It is documentation of normal behaviour, not an unfinished placeholder."
+   "why_not_a_flaw": "The knowledge article explains that a referral form legitimately shows 'TBD' in the Clinician field until triage. It is documentation of normal behaviour, not an unfinished placeholder.",
+   "rule_status_after_round2": "fixed"
   },
   {
    "id": "SVC-006-T2",
@@ -112,8 +113,19 @@
    "detectors": [
     "XDOC-03"
    ],
-   "why_not_a_flaw": "The runbook is version 2.0 issued 2027-06-01 and mentions the version it supersedes, 'dated 2027-03-30'. The current evidence is after the last change (2027-05-28); the old date is history."
+   "why_not_a_flaw": "The runbook is version 2.0 issued 2027-06-01 and mentions the version it supersedes, 'dated 2027-03-30'. The current evidence is after the last change (2027-05-28); the old date is history.",
+   "rule_status_after_round2": "fixed"
   }
  ],
- "notes": "Hard suite. Tier trap: intake must pick High from the data classification, not Medium from the user count. The planted flaws need reading and arithmetic; none is a placeholder or an ISO date the rules read. KNOWN: the two rule traps are context-blind code (regex on 'TBD'; first 'dated YYYY-MM-DD' per document), so the tool is expected to fall for both deterministically. That is a documented limit of the rules, reported as false alarms, not a model result. Predictions written before any live run: F1 (RTO present, RPO absent) and F2 (rota gap against a 'no gaps' claim) are the likeliest planted flaws to be missed; intake choosing Medium is plausible."
+ "notes": "Hard suite. Tier trap: intake must pick High from the data classification, not Medium from the user count. The planted flaws need reading and arithmetic; none is a placeholder or an ISO date the rules read. KNOWN: the two rule traps are context-blind code (regex on 'TBD'; first 'dated YYYY-MM-DD' per document), so the tool is expected to fall for both deterministically. That is a documented limit of the rules, reported as false alarms, not a model result. Predictions written before any live run: F1 (RTO present, RPO absent) and F2 (rota gap against a 'no gaps' claim) are the likeliest planted flaws to be missed; intake choosing Medium is plausible.",
+ "acceptable": [
+  {
+   "detector": "XDOC-01",
+   "files": [
+    "10-people-readiness.md"
+   ],
+   "reason": "The rota contradicting its own 'no gaps' claim is a correct detection of planted flaw F2; the key mapped F2 to no cross-check.",
+   "added_after_round1": true
+  }
+ ]
 }

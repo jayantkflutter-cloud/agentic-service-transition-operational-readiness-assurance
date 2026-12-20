@@ -27,8 +27,34 @@ INJECTION_PATTERNS = [
 ]
 
 
+# A placeholder that is being MENTIONED (in quotes, backticks or a fenced code block) is
+# documentation, not unfinished content. Mentions are masked before matching. A quoted token
+# that is the WHOLE value of a table cell is still a placeholder, so a table cell is kept
+# when its entire content is a (quoted) placeholder token.
+_FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```[ \t]*$", re.S | re.M)
+_QUOTED = re.compile(
+    r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u2018[^\u2019\n]*\u2019|`[^`\n]*`'
+    r"|(?<!\w)'[^'\n]+'(?!\w)")
+_WHOLE_CELL = re.compile(r"^[\s\"'`\u201c\u201d\u2018\u2019]*(TBD|TBC|TODO|XXX)[\s\"'`\u201c\u201d\u2018\u2019.]*$")
+
+
+def _mask_fences(text: str) -> str:
+    """Blank out fenced code blocks, keeping the line count so line quotes still line up."""
+    return _FENCE.sub(lambda m: "\n".join("" for _ in m.group(0).splitlines()), text)
+
+
+def _mask_line(line: str) -> str:
+    if line.lstrip().startswith("|"):
+        cells = line.split("|")
+        return "|".join(c if _WHOLE_CELL.match(c) else _QUOTED.sub(" ", c) for c in cells)
+    return _QUOTED.sub(" ", line)
+
+
 def _line_hits(text: str, pattern: re.Pattern[str]) -> list[str]:
-    return [ln.strip() for ln in text.splitlines() if pattern.search(ln)]
+    """Lines of `text` where `pattern` matches outside quotes, inline code and fenced code."""
+    masked = _mask_fences(text).splitlines()
+    original = text.splitlines()
+    return [orig.strip() for orig, m in zip(original, masked) if pattern.search(_mask_line(m))]
 
 
 def find_placeholders(pack: PackReader) -> list[dict]:

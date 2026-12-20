@@ -1,6 +1,7 @@
 import copy
 import shutil
 from datetime import date
+from pathlib import Path
 
 import pytest
 from conftest import KEYS, PACKS, FakeLLM
@@ -189,3 +190,83 @@ def test_decision_log_flags_disagreement_and_needs_rationale():
     a, b = state["decisions"]
     assert a["agrees_with_recommendation"] and not b["agrees_with_recommendation"]
     assert b["recommended"] == "defer" and state["audit"][-1]["event"] == "decision_recorded"
+
+
+# ---------------------------------------------------------------- round 2: dismissing a false finding
+
+HUMAN_ONLY = ("accept_risk", "dismiss_finding", "record_decision", "record_spot_check")
+
+
+def test_no_agent_or_model_code_can_reach_a_human_only_function():
+    import re as _re
+    src = Path(__file__).resolve().parents[1] / "src" / "readiness"
+    for module in ("agents.py", "llm.py", "challenger.py", "oracle.py", "rules.py", "pack.py"):
+        text = (src / module).read_text(encoding="utf-8")
+        for fn in HUMAN_ONLY:
+            assert not _re.search(rf"\b{fn}\b", text), (module, fn)
+
+
+def test_dismissal_needs_a_name_a_reason_and_an_open_finding():
+    state = review("SVC-002")
+    first = state["findings"][0]["id"]
+    for by, reason in (("", "false alarm"), ("Tomas Reyes", "  ")):
+        with pytest.raises(ValueError):
+            pipeline.dismiss_finding(state, first, by, reason, AS_OF)
+    with pytest.raises(ValueError):
+        pipeline.dismiss_finding(state, "F-999", "Tomas Reyes", "x", AS_OF)
+    pipeline.dismiss_finding(state, first, "Tomas Reyes", "The article is right; hours match", AS_OF)
+    assert state["audit"][-1]["event"] == "finding_dismissed"
+    with pytest.raises(ValueError):                       # no longer open
+        pipeline.dismiss_finding(state, first, "Tomas Reyes", "again", AS_OF)
+    with pytest.raises(ValueError):                       # dismissed findings cannot be risk-accepted either
+        pipeline.accept_risk(state, first, "Tomas Reyes", "again", AS_OF)
+
+
+def test_dismissal_is_distinct_from_risk_acceptance_and_is_shown_to_the_approver():
+    state = review("SVC-002")
+    ids = [f["id"] for f in state["findings"]]
+    for i in ids:
+        pipeline.dismiss_finding(state, i, "Tomas Reyes", "Reviewed: not an issue", AS_OF)
+    assert assurance.rollup(state)["recommendation"] == "go-live"
+    assert {v for v in assurance.effective_results(state).values()} >= {"dismissed"}
+    assert "risk_accepted" not in assurance.effective_results(state).values()
+    d, _ = pack_for("SVC-002", state)
+    md = decision.render_markdown(d)
+    assert "Dismissed as not an issue" in md and "Reviewed: not an issue" in md and "Tomas Reyes" in md
+    assert "Formally risk-accepted" not in md
+    assert "Dismissed as not an issue" in decision.render_html(d)
+
+
+def test_rework_does_not_reraise_a_finding_a_human_closed_out(tmp_path):
+    for how in ("dismiss", "accept"):
+        work = tmp_path / how
+        shutil.copytree(PACKS["SVC-002"], work)
+        state = review("SVC-002", work)
+        f = state["findings"][0]
+        if how == "dismiss":
+            pipeline.dismiss_finding(state, f["id"], "Tomas Reyes", "not an issue", AS_OF)
+        else:
+            pipeline.accept_risk(state, f["id"], "Tomas Reyes", "tolerated", AS_OF)
+        (work / "00-submission.md").write_text((work / "00-submission.md").read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        before = len(state["findings"])
+        pipeline.rework(state, work, FakeLLM(KEYS["SVC-002"]), NEXT_WEEK)
+        refs = [x["ref"] for x in state["findings"]]
+        assert refs.count(f["ref"]) == 1, (how, refs)
+        assert len(state["findings"]) == before
+
+
+def test_challenger_still_reports_a_dismissed_rule_hit_but_does_not_stop_on_it():
+    from readiness import challenger
+    pack = PackReader(PACKS["SVC-007"])
+    llm = FakeLLM(KEYS["SVC-007"], all_met=True, pack=pack)
+    state = pipeline.run_review(PACKS["SVC-007"], "Low", llm, AS_OF, "tester")
+    bad = challenger.run(state, pack, None)
+    assert bad["outcome"] == "stop"                       # a rule false alarm contradicts a correct met
+    ref = "X:XDOC-03:02-runbook.md"
+    fid = next(f["id"] for f in state["findings"] if f["ref"] == ref)
+    pipeline.dismiss_finding(state, fid, "Gideon Achebe", "Version 1.1 is dated after the last change", AS_OF)
+    ok = challenger.run(state, pack, None)
+    types = {i["type"]: i["severity"] for i in ok["issues"]}
+    assert types["met_contradicted_by_rule_dismissed"] == "escalate" and "met_contradicted_by_rule" not in types
+    assert "Gideon Achebe" in next(i["detail"] for i in ok["issues"] if i["type"] == "met_contradicted_by_rule_dismissed")
+    assert ok["outcome"] != "stop" and ok["can_pass"] is False

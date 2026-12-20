@@ -14,9 +14,14 @@ from pathlib import Path
 _DATE = r"(\d{4}-\d{2}-\d{2})"
 _DOC_DATE_PATTERNS = (
     re.compile(r"dated\s+" + _DATE),
+    re.compile(r"issued\s+" + _DATE),
     re.compile(r"Test date:\s*" + _DATE),
     re.compile(r"Exported\s+" + _DATE),
 )
+# A clause about an OLD version ("supersedes version 1.0, dated 2027-03-30") is history, not
+# the evidence date of this document. Dropped before matching. Only these verbs are known;
+# other phrasings ("was withdrawn") are not, which is a stated limit of a pattern list.
+_HISTORY = re.compile(r"\b(?:supersed|replac|obsolet)\w*\b.*?(?:\)|;|\.(?:\s|$)|$)", re.I)
 SUBMISSION = "00-submission.md"
 
 
@@ -76,7 +81,8 @@ class PackReader:
             if name == SUBMISSION:
                 continue
             for line in text.splitlines():
-                hit = next((m for pat in _DOC_DATE_PATTERNS if (m := pat.search(line))), None)
+                current = _HISTORY.sub(" ", line)
+                hit = next((m for pat in _DOC_DATE_PATTERNS if (m := pat.search(current))), None)
                 if hit:
                     found.append(DocDate(name, hit.group(1), line.strip()))
                     break

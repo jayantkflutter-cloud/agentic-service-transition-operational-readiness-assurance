@@ -95,6 +95,14 @@ def _cmd_accept_risk(a: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_dismiss(a: argparse.Namespace) -> int:
+    state = pipeline.load_state(a.state)
+    pipeline.dismiss_finding(state, a.finding, a.by, a.reason, _today(a.as_of))
+    pipeline.save_state(state, a.state)
+    _summary(state)
+    return 0
+
+
 def _cmd_decide(a: argparse.Namespace) -> int:
     state = pipeline.load_state(a.state)
     pipeline.record_decision(state, a.decision, a.by, a.rationale or "", _today(a.as_of))
@@ -228,6 +236,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--rationale", required=True)
     s.add_argument("--as-of")
     s.set_defaults(fn=_cmd_accept_risk)
+
+    s = sub.add_parser("dismiss", help="HUMAN: record that an open finding is NOT an issue (a false alarm)")
+    s.add_argument("state")
+    s.add_argument("--finding", required=True, help="finding id, for example F-003")
+    s.add_argument("--by", required=True, help="named person dismissing it")
+    s.add_argument("--reason", required=True, help="why it is not an issue")
+    s.add_argument("--as-of")
+    s.set_defaults(fn=_cmd_dismiss)
 
     s = sub.add_parser("decide", help="HUMAN: log the approver's decision")
     s.add_argument("state")

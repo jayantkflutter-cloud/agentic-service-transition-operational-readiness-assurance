@@ -59,7 +59,8 @@
    "detectors": [
     "XDOC-02"
    ],
-   "why_not_a_flaw": "The runbook has a handover-note template in a fenced code block containing '<insert location>' style fields. They are fields to fill in later, not unfinished content."
+   "why_not_a_flaw": "The runbook has a handover-note template in a fenced code block containing '<insert location>' style fields. They are fields to fill in later, not unfinished content.",
+   "rule_status_after_round2": "fixed"
   },
   {
    "id": "SVC-007-T2",
@@ -71,7 +72,8 @@
    "detectors": [
     "XDOC-02"
    ],
-   "why_not_a_flaw": "The knowledge article explains in plain prose that the screen shows TBD in the desk field until a desk is booked. Documenting normal behaviour, not an unfinished placeholder."
+   "why_not_a_flaw": "The knowledge article explains in plain prose that the screen shows TBD in the desk field until a desk is booked. Documenting normal behaviour, not an unfinished placeholder.",
+   "rule_status_after_round2": "still_fires"
   },
   {
    "id": "SVC-007-T3",
@@ -83,7 +85,8 @@
    "detectors": [
     "XDOC-03"
    ],
-   "why_not_a_flaw": "The runbook is version 1.1 issued on 2027-07-13 (after the last change, 2027-07-12) and mentions the withdrawn version 1.0, dated 2027-02-02. The old date is history."
+   "why_not_a_flaw": "The runbook is version 1.1 issued on 2027-07-13 (after the last change, 2027-07-12) and mentions the withdrawn version 1.0, dated 2027-02-02. The old date is history.",
+   "rule_status_after_round2": "still_fires"
   }
  ],
  "acceptable": [

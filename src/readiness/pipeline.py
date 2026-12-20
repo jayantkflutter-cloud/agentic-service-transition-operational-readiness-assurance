@@ -129,12 +129,12 @@ def rework(state: dict, pack_path: str | Path, llm: LLM, as_of: date) -> dict:
 
     for f in state["findings"]:
         if f["status"] != "open":
-            continue  # closed or risk-accepted by a human: never touched here
+            continue  # closed, risk-accepted or dismissed by a human: never touched here
         if f["ref"] in items:
             f["evidence"] = items[f["ref"]]["quotes"]
         else:
             f["status"], f["closed_date"] = "closed", as_of.isoformat()
-    tracked = {f["ref"] for f in state["findings"] if f["status"] == "open"}
+    tracked = {f["ref"] for f in state["findings"] if f["status"] in ("open", "risk_accepted", "dismissed")}
     new_items = [i for r, i in items.items() if r not in tracked]
     _assign_ids(state, agents.draft_findings(new_items, pack, llm, as_of))
 
@@ -163,6 +163,27 @@ def accept_risk(state: dict, finding_id: str, by: str, rationale: str, as_of: da
     state["gate"] = gate(state)
     assurance.record_snapshot(state, f"risk accepted {finding_id}")
     _event(state, "risk_accepted", finding=finding_id, by=by.strip(), rationale=rationale.strip())
+    return state
+
+
+def dismiss_finding(state: dict, finding_id: str, by: str, reason: str, as_of: date) -> dict:
+    """HUMAN ONLY. Record that an open finding is NOT an issue (a false alarm).
+
+    Different from accept_risk, which says the issue is real and is being tolerated. Needs a
+    named person and a reason, is logged, and is listed on the decision pack and in the audit
+    trail so the approver sees every dismissal. Agents have no path to this function; it is
+    reachable only from the CLI. It does not silence the Challenger, which works from the pack."""
+    if not by.strip() or not reason.strip():
+        raise ValueError("dismissing a finding needs a named person and a reason")
+    f = next((f for f in state["findings"] if f["id"] == finding_id), None)
+    if f is None or f["status"] != "open":
+        raise ValueError(f"{finding_id} is not an open finding")
+    f.update(status="dismissed", dismissed_by=by.strip(), dismissed_date=as_of.isoformat(),
+             dismissed_reason=reason.strip())
+    state["as_of"] = as_of.isoformat()
+    state["gate"] = gate(state)
+    assurance.record_snapshot(state, f"dismissed {finding_id} as not an issue")
+    _event(state, "finding_dismissed", finding=finding_id, by=by.strip(), reason=reason.strip())
     return state
 
 

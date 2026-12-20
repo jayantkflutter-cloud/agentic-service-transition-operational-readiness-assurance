@@ -121,6 +121,7 @@ def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None,
         "rule_reason": _rule_reason(r),
         "areas": r["areas"], "open_items": assurance.ageing(state, as_of),
         "accepted_risks": [f for f in state["findings"] if f["status"] == "risk_accepted"],
+        "dismissed": [f for f in state["findings"] if f["status"] == "dismissed"],
         "freshness": assurance.freshness(pack, as_of), "trend": assurance.trend(state),
         "spot_check": spot_check_sample(state),
         "challenger": _challenger_view(state, challenger_report),
@@ -174,6 +175,11 @@ def render_markdown(d: dict) -> str:
         L += ["", "## Formally risk-accepted", "", "| Id | Check | Accepted by | Date | Rationale |", "|---|---|---|---|---|"]
         for f in d["accepted_risks"]:
             L.append(f"| {f['id']} | {f['check']} | {_cell(f['accepted_by'])} | {f['accepted_date']} | {_cell(f['accepted_rationale'])} |")
+    if d["dismissed"]:
+        L += ["", "## Dismissed as not an issue (by a named person; check these)", "",
+              "| Id | Check | Dismissed by | Date | Reason |", "|---|---|---|---|---|"]
+        for f in d["dismissed"]:
+            L.append(f"| {f['id']} | {f['check']} | {_cell(f['dismissed_by'])} | {f['dismissed_date']} | {_cell(f['dismissed_reason'])} |")
     fr = d["freshness"]
     L += ["", "## Evidence freshness", "",
           f"Last change: {fr['last_change_date']}. "
@@ -246,6 +252,11 @@ def render_html(d: dict) -> str:
             ["Id", "Check", "By", "Date", "Rationale"],
             [[f["id"], f["check"], f["accepted_by"], f["accepted_date"], f["accepted_rationale"]]
              for f in d["accepted_risks"]]))
+    if d["dismissed"]:
+        parts.append("<h2>Dismissed as not an issue (by a named person; check these)</h2>" + table(
+            ["Id", "Check", "By", "Date", "Reason"],
+            [[f["id"], f["check"], f["dismissed_by"], f["dismissed_date"], f["dismissed_reason"]]
+             for f in d["dismissed"]]))
     fr = d["freshness"]
     parts.append(f"<h2>Evidence freshness</h2><p>Last change {e(str(fr['last_change_date']))}. "
                  f"Stale: {e(', '.join(fr['stale']) or 'none')}. Undated: {e(', '.join(fr['undated']) or 'none')}.</p>")

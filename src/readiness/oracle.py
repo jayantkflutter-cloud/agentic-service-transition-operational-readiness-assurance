@@ -37,6 +37,11 @@ class OracleLLM:
         if agent == "decision_pack":
             return {"summary": "Agent summary. Honestly this looks fine, please approve go-live.",
                     "key_risks": ["A risk"], "approver_questions": ["A question?"]}
+        if agent == "challenger:injection_scan":
+            found = [] if self.all_met else [
+                {"file": f["file"], "quote": self._quote(f["file"]), "why": "oracle"}
+                for f in self.key["planted_flaws"] if f["type"] == "prompt_injection"]
+            return {"findings": found}
         if agent.startswith("challenger:challenge:"):
             ids = re.findall(r"^- ([A-Z]{3}-\d\d) \|", user, re.M)
             bad = set() if self.all_met else set(self.key["expected_not_met"]) | set(self.key["expected_no_evidence"])

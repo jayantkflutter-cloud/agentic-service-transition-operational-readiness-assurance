@@ -22,15 +22,22 @@ def _open(state: dict, kind: str | None = None) -> list[dict]:
             if f["status"] == "open" and (kind is None or f["kind"] == kind)]
 
 
+# Results that count as satisfied. The last two can only be set by a named human.
+SATISFIED = ("met", "risk_accepted", "dismissed")
+
+
 def effective_results(state: dict) -> dict[str, str]:
-    """met / not_met / no_evidence / risk_accepted (only a human can set the last)."""
+    """met / not_met / no_evidence / risk_accepted / dismissed (only a human can set the last two)."""
     accepted = {f["check"] for f in state["findings"]
                 if f["kind"] == "criterion" and f["status"] == "risk_accepted"}
+    dismissed = {f["check"] for f in state["findings"]
+                 if f["kind"] == "criterion" and f["status"] == "dismissed"}
     out = {}
     for c in required_for(state["tier"]):
         r = state["results"].get(c.id)
         res = r["result"] if r else "no_evidence"
-        out[c.id] = "risk_accepted" if res != "met" and c.id in accepted else res
+        out[c.id] = ("risk_accepted" if res != "met" and c.id in accepted
+                     else "dismissed" if res != "met" and c.id in dismissed else res)
     return out
 
 
@@ -39,10 +46,10 @@ def rollup(state: dict) -> dict:
     open_crit = {f["check"]: f for f in _open(state, "criterion")}
     areas = {}
     for area, crits in required_by_area(state["tier"]).items():
-        ok = sum(1 for c in crits if eff[c.id] in ("met", "risk_accepted"))
+        ok = sum(1 for c in crits if eff[c.id] in SATISFIED)
         blocking, non_blocking = [], []
         for c in crits:
-            if eff[c.id] in ("met", "risk_accepted"):
+            if eff[c.id] in SATISFIED:
                 continue
             f = open_crit.get(c.id)
             # An unmet criterion with no open finding is treated as its default severity,
@@ -66,7 +73,7 @@ def rollup(state: dict) -> dict:
     else:
         overall = RTO
     required = len(eff)
-    ok = sum(1 for v in eff.values() if v in ("met", "risk_accepted"))
+    ok = sum(1 for v in eff.values() if v in SATISFIED)
     return {"overall": overall, "recommendation": RECOMMENDATION[overall],
             "score": round(ok / required, 3), "met": ok, "required": required,
             "areas": areas, "cross_open_blocking": cross_blocking,

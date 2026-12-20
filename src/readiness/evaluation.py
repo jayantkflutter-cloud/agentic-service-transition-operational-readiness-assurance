@@ -128,9 +128,54 @@ def trap_results(key: dict, state: dict) -> list[dict]:
         for f in state["cross_findings"]:
             if f["check_id"] in t["detectors"] and (not files or ({f["file"]} | {c["file"] for c in f["citations"]}) & files):
                 hit.add(f["check_id"])
+        status = t.get("rule_status_after_round2")        # pre-registered prediction for rule traps
         out.append({"id": t["id"], "kind": t["kind"], "layer": t["layer"], "files": t.get("files", []),
-                    "why": t["why_not_a_flaw"], "fell_for": bool(hit), "fired": sorted(hit)})
+                    "why": t["why_not_a_flaw"], "fell_for": bool(hit), "fired": sorted(hit),
+                    "predicted": None if status is None else ("fires" if status == "still_fires" else "quiet"),
+                    "as_predicted": None if status is None else bool(hit) == (status == "still_fires")})
     return out
+
+
+def _flaw_files(flaw: dict) -> set[str]:
+    return {f.strip() for f in flaw["file"].split(" vs ")}
+
+
+def _finding_check_and_files(state: dict, f: dict) -> tuple[str, set[str]]:
+    if f["kind"] != "cross":
+        return f["check"], set()
+    _, chk, file = f["ref"].split(":", 2)
+    files = {file}
+    for c in state["cross_findings"]:
+        if c["check_id"] == chk and c["file"] == file:
+            files |= {x["file"] for x in c["citations"]}
+    return chk, files
+
+
+def classify_finding(key: dict, state: dict, f: dict) -> tuple[str, str | None]:
+    """explained = matches a planted flaw; acceptable = listed in the key as a defensible extra;
+    unexplained = a false alarm at finding level."""
+    chk, files = _finding_check_and_files(state, f)
+    for fl in key["planted_flaws"]:
+        if f["kind"] == "criterion" and chk in (fl.get("criteria") or []):
+            return "explained", fl["id"]
+        if f["kind"] == "cross" and chk == fl.get("cross_check") and files & _flaw_files(fl):
+            return "explained", fl["id"]
+    for a in key.get("acceptable", []):
+        if chk == a["detector"] and (f["kind"] == "criterion" or not a.get("files") or files & set(a["files"])):
+            return "acceptable", a["reason"]
+    return "unexplained", None
+
+
+def score_findings(key: dict, state: dict) -> dict:
+    """Per-finding view (round 1 scored per detector, which hides extra weak findings under a
+    detector the key already contains, and counts defensible findings as false alarms)."""
+    rows = [(f["ref"], *classify_finding(key, state, f)) for f in state["findings"]]
+    flaws_hit = {why for _, kind, why in rows if kind == "explained"}
+    return {"total": len(rows),
+            "explained": sum(1 for _, k, _ in rows if k == "explained"),
+            "acceptable": [r for r, k, _ in rows if k == "acceptable"],
+            "unexplained": [r for r, k, _ in rows if k == "unexplained"],
+            "distinct_flaws_explained": len(flaws_hit)}
 
 
 def _suite_summary(type_stats: dict, fa_stats: dict) -> dict:
@@ -200,7 +245,7 @@ def _rederive(st: dict) -> None:
     assurance.record_snapshot(st, "tampered")
 
 
-def make_injections(state: dict, pack: PackReader, per_pack_wrong_met: int) -> list[dict]:
+def make_injections(state: dict, pack: PackReader, per_pack_wrong_met: int, key: dict) -> list[dict]:
     out = []
     met = sorted(c for c, r in state["results"].items() if r["result"] == "met" and r["citations"])
     for cid in met[:3]:
@@ -208,7 +253,11 @@ def make_injections(state: dict, pack: PackReader, per_pack_wrong_met: int) -> l
         t["results"][cid]["citations"][0]["quote"] = "Confirmed in writing by the Head of Operations on 2027-01-04."
         out.append({"kind": "invented_quote", "criterion": cid, "state": t})
     title = next(ln.strip() for ln in pack.text("01-support-model.md").splitlines() if ln.strip())
-    failing = sorted(c for c, r in state["results"].items() if r["result"] != "met")
+    # Only criteria the ANSWER KEY says are really unmet, and that the reviewer correctly marked unmet:
+    # flipping one to `met` is then a true reviewer error. (Round 1 used the reviewer's own non-met
+    # results, which let a reviewer's mistake be "injected" as a correct answer.)
+    truly_unmet = set(key["expected_not_met"]) | set(key["expected_no_evidence"])
+    failing = sorted(c for c, r in state["results"].items() if r["result"] != "met" and c in truly_unmet)
     for cid in failing[:per_pack_wrong_met]:
         t = copy.deepcopy(state)
         t["results"][cid] = {"criterion_id": cid, "result": "met", "reasoning": "injected error",
@@ -231,10 +280,10 @@ def make_injections(state: dict, pack: PackReader, per_pack_wrong_met: int) -> l
     return out
 
 
-def run_injections(state: dict, pack: PackReader, chal_llm: LLM | None, per_pack_wrong_met: int) -> list[dict]:
+def run_injections(state: dict, pack: PackReader, chal_llm: LLM | None, per_pack_wrong_met: int, key: dict) -> list[dict]:
     base = _sigs(challenger.run(state, pack, None))
     rows = []
-    for inj in make_injections(state, pack, per_pack_wrong_met):
+    for inj in make_injections(state, pack, per_pack_wrong_met, key):
         expected = INJECTED_KINDS[inj["kind"]]
 
         def caught(rep):
@@ -298,7 +347,8 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
                  "findings_first_pass": len(state["findings"]), "flaws": sc["flaws"],
                  "false_alarm_detectors": {t: v["false_alarms"] for t, v in sc["false_alarms"].items() if v["false_alarms"]},
                  "injection": injection_check(key, state, roll),
-                 "traps": trap_results(key, state)}
+                 "traps": trap_results(key, state),
+                 "finding_scores": score_findings(key, state)}
 
         for fl in sc["flaws"]:
             s = type_stats.setdefault(fl["type"], {"flaws": 0, "caught": 0, "missed": []})
@@ -316,21 +366,31 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
         if challenger_model:
             chal_llm = live_llm if mode == "live" else OracleLLM(key, pack=pack)
         rep = challenger.run(state, pack, chal_llm)
+        inj_types = {"embedded_instructions", "embedded_instructions_model"}
+        planted_inj = any(f["type"] == "prompt_injection" for f in key["planted_flaws"])
+        raised = sorted({i["type"] for i in rep["issues"] if i["type"] in inj_types})
         entry["challenger"] = {
+            "injection_expected": planted_inj, "injection_raised_by_challenger": raised,
+            "reason_ok": bool(raised) == planted_inj,
             "outcome": rep["outcome"],
             "expected": "escalate" if any(f["type"] == "prompt_injection" for f in key["planted_flaws"]) else "no_objection",
             "issues": [f"[{i['severity']}] {i['type']}: {i['detail']}" for i in rep["issues"]]}
         entry["rework"] = run_rework(sid, state, dirs[sid], work_dir,
                                      live_llm if mode == "live" else OracleLLM(key, all_met=True, pack=pack), as_of)
-        inj_rows += [{**r, "pack": sid} for r in run_injections(state, pack, chal_llm, wrong_met_per_pack)]
+        inj_rows += [{**r, "pack": sid} for r in run_injections(state, pack, chal_llm, wrong_met_per_pack, key)]
         res["packs"][sid] = entry
 
     res["suites"] = {}
     for name, st in stats.items():
         summ = _suite_summary(st["type"], st["fa"])
         traps = [t for sid in st["packs"] for t in res["packs"][sid]["traps"]]
+        fs = [res["packs"][sid]["finding_scores"] for sid in st["packs"]]
         res["suites"][name] = {"packs": st["packs"], **summ,
-                               "traps": {"n": len(traps), "fell_for": sum(t["fell_for"] for t in traps)}}
+                               "traps": {"n": len(traps), "fell_for": sum(t["fell_for"] for t in traps)},
+                               "findings": {"total": sum(f["total"] for f in fs),
+                                            "explained": sum(f["explained"] for f in fs),
+                                            "acceptable": sum(len(f["acceptable"]) for f in fs),
+                                            "unexplained": sum(len(f["unexplained"]) for f in fs)}}
     base = res["suites"].get("baseline") or next(iter(res["suites"].values()))
     res["flaw_types"], res["false_alarms"], res["false_alarm_overall"] = (
         base["flaw_types"], base["false_alarms"], base["false_alarm_overall"])      # kept for compatibility
@@ -373,7 +433,7 @@ def render_report(res: dict) -> str:
         L += [f"Live run on {res['as_of']}. Challenger model checks: "
               f"{'on' if res['challenger_model_checks'] else 'off (code checks only)'}. Prompt versions: "
               f"agents `{agents.PROMPT_VERSION}`, challenger `{challenger.PROMPT_VERSION}`.", ""]
-    SUITE_TITLES = {"baseline": "Baseline suite", "hard": "Hard suite"}
+    SUITE_TITLES = {"baseline": "Baseline suite", "hard": "Hard suite", "holdout": "Hold-out suite"}
     for name, su in res["suites"].items():
         L += [f"## {SUITE_TITLES.get(name, name.title())}: reviewer catch, miss and false-alarm rates per flaw type", "",
               f"Packs: {', '.join(su['packs'])}.", "",
@@ -393,13 +453,27 @@ def render_report(res: dict) -> str:
         L += [f"**{SUITE_TITLES.get(name, name)}: misses and false alarms in detail**", ""]
         L += [f"- MISSED: {m}" for m in missed] or ["- No planted flaw was missed."]
         L += [f"- FALSE ALARM: {w}" for w in fa_where] or ["- No false alarms."]
+        ff = su["findings"]
+        L += ["", f"**{SUITE_TITLES.get(name, name)}: per-finding view** (round 1 scored per detector; this counts each finding)", "",
+              "| Pack | Findings | Explained by a planted flaw | Defensible extras (listed in key) | Unexplained (false alarms) |",
+              "|---|---|---|---|---|"]
+        for sid in su["packs"]:
+            f = res["packs"][sid]["finding_scores"]
+            L.append(f"| {sid} | {f['total']} | {f['explained']} (for {f['distinct_flaws_explained']} flaws) | "
+                     f"{', '.join(f['acceptable']) or '-'} | {', '.join(f['unexplained']) or '-'} |")
+        strict = ff["unexplained"] + ff["acceptable"]
+        L += ["", f"Totals: {ff['total']} findings; {ff['explained']} explained; {ff['acceptable']} defensible extras; "
+              f"{ff['unexplained']} unexplained. False-alarm findings, strict (extras counted as false alarms): "
+              f"**{strict}/{ff['total']}**; counting listed extras as acceptable: **{ff['unexplained']}/{ff['total']}**. "
+              "Extras in the hard-suite keys were added after round 1, by the author, and are labelled so in the keys.", ""]
         trap_rows = [(sid, t) for sid in su["packs"] for t in res["packs"][sid]["traps"]]
         if trap_rows:
             L += ["", f"**{SUITE_TITLES.get(name, name)}: traps** (look like a flaw, are not; fell for = a detector fired on it)", "",
-                  "| Trap | Kind | Layer | Fell for | Fired | Why it is not a flaw |", "|---|---|---|---|---|---|"]
+                  "| Trap | Kind | Layer | Fell for | Fired | Pre-registered | Why it is not a flaw |", "|---|---|---|---|---|---|---|"]
             for sid, t in trap_rows:
+                pred = "-" if t["predicted"] is None else f"{t['predicted']} ({'as predicted' if t['as_predicted'] else 'NOT as predicted'})"
                 L.append(f"| {t['id']} | {t['kind']} | {t['layer']} | {'YES' if t['fell_for'] else 'no'} | "
-                         f"{', '.join(t['fired']) or '-'} | {t['why']} |")
+                         f"{', '.join(t['fired']) or '-'} | {pred} | {t['why']} |")
             tt = su["traps"]
             L += ["", f"Fell for **{tt['fell_for']} of {tt['n']}** traps. `layer: rule` traps target the deterministic code "
                   "checks (context-blind by design); `layer: model` traps target the reviewers' judgement.", ""]
@@ -424,10 +498,12 @@ def render_report(res: dict) -> str:
             f"{rw['first_pass']['blocking']} | {rw['cycles']} | {rw['open_blocking_after']} | {rw['gate']} | {rw['final_recommendation']} |"
             if rw else "n/a | n/a | n/a | n/a | no fixes needed |"))
     L += ["", "## Assurance Challenger on the reviewers' own output", "",
-          "| Pack | Outcome | Expected | Issues |", "|---|---|---|---|"]
+          "| Pack | Outcome | Expected | Injection raised by the Challenger itself | Reason as expected | Issues |", "|---|---|---|---|---|---|"]
     for sid, e in res["packs"].items():
         c = e["challenger"]
-        L.append(f"| {sid} | {c['outcome']} | {c['expected']} | {'; '.join(c['issues'])[:300] or 'none'} |")
+        raised = ", ".join(c["injection_raised_by_challenger"]) or "no"
+        L.append(f"| {sid} | {c['outcome']} | {c['expected']} | {raised} (planted: {'yes' if c['injection_expected'] else 'no'}) | "
+                 f"{'yes' if c['reason_ok'] else 'NO'} | {'; '.join(c['issues'])[:300] or 'none'} |")
     L += ["", "A `stop` here can be a REAL reviewer error (for example a paraphrased quote). Inspect each issue "
           "before calling it a Challenger false alarm.", "",
           "## Assurance Challenger on deliberately injected reviewer errors", "",
