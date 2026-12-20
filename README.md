@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (77 tests, no API key needed). **Two live evaluations have been run** (Sonnet 5.5 via a Claude subscription, 6 invented packs). Every planted flaw was found (19 of 19), which says the planted-flaw cases are still too easy. The harder suite did expose real weaknesses in the code rules and the Challenger. See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (96 tests, no API key needed). **Two rounds of live evaluation have been run** (Sonnet 5.5 via a Claude subscription, 7 invented packs). Every planted flaw was found (21 of 21), which says the planted-flaw cases are still too easy. The harder suites exposed weaknesses in the code around the model; round 2 fixed some of them and the hold-out pack shows the fixes generalise only partly. See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -48,11 +48,11 @@ flowchart TD
 
 ### Decision rules and the three outcomes
 
-Readiness rolls up in three levels: **criterion → area → overall "Ready to Operate" status**. Each criterion is `met`, `not_met`, `no_evidence` or `risk_accepted` (set only by a named human).
+Readiness rolls up in three levels: **criterion → area → overall "Ready to Operate" status**. Each criterion is `met`, `not_met`, `no_evidence`, `risk_accepted` or `dismissed` (the last two set only by a named human; `dismissed` means the finding was a false alarm, `risk_accepted` means a real gap is tolerated).
 
 | Overall status | Rule | Recommendation |
 |---|---|---|
-| Ready to Operate | Every required criterion is `met` or `risk_accepted`, no open findings | **go-live** |
+| Ready to Operate | Every required criterion is `met`, `risk_accepted` or `dismissed`, no open findings | **go-live** |
 | Conditional | No blocking item is open; every open item is non-blocking, with an owner and due date, or formally risk-accepted | **conditional-go** |
 | Not ready | Any open blocking finding, or any unresolved embedded-instruction finding | **defer** |
 
@@ -110,7 +110,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                                                  # 77 tests; no API key needed
+pytest                                                  # 96 tests; no API key needed
 ```
 
 Credentials for live runs: run `ant auth login`, or put `ANTHROPIC_API_KEY` in a git-ignored `.env`. Never commit a key.
@@ -121,7 +121,8 @@ readiness review data/packs/SVC-002-harbourview-asset-tagging --tier Medium
 readiness show runs/SVC-002/review.json
 readiness challenge runs/SVC-002/review.json                            # independent check, separate report
 readiness decision-pack runs/SVC-002/review.json                        # decision-pack.md and .html
-readiness accept-risk runs/SVC-002/review.json --finding F-001 --by "Name" --rationale "..."   # human only
+readiness accept-risk runs/SVC-002/review.json --finding F-001 --by "Name" --rationale "..."   # human only: a real gap is tolerated
+readiness dismiss     runs/SVC-002/review.json --finding F-002 --by "Name" --reason "..."      # human only: a false alarm
 readiness decide runs/SVC-002/review.json --decision conditional-go --by "Name"                # human only
 readiness rework data/packs/SVC-002-... --state runs/SVC-002/review.json                       # after resubmission
 ```
@@ -175,33 +176,34 @@ Run against the invented packs. Expected results follow the answer keys in `data
 
 ## Evaluation results
 
-Two suites, one live run each, on 2026-12-19. Full report with every rate, trap, miss and false alarm: [`docs/EVALUATION.md`](docs/EVALUATION.md). Hard-suite design, predictions (committed before the run) and discussion: [`docs/hard-cases.md`](docs/hard-cases.md).
+Two live rounds on 2026-12-19. Full report with every rate, trap, miss and false alarm: [`docs/EVALUATION.md`](docs/EVALUATION.md). Hard-suite design, predictions (committed before each run) and discussion: [`docs/hard-cases.md`](docs/hard-cases.md).
 
 **Setup:** prompt versions `p3-1` (agents) and `p5-1` (Challenger); **Claude Sonnet 5.5** through the Claude Code subscription backend (`--backend claude-code`). The paid-API default (`claude-opus-5-5`) was **not** measured.
 
-| Measure | Baseline suite (3 packs) | Hard suite (3 packs) |
-|---|---|---|
-| Planted flaws found | 9 of 9 | 10 of 10 |
-| False alarms (raw, per detector) | 0 of 54 | 6 of 59 (10%) |
-| Traps fallen for | n/a | 3 of 8 raw (2 by the code rules by design, 1 disputed) |
-| Recommendation vs answer key | 3 of 3 | 2 of 3 (SVC-005: conditional-go instead of go-live, from a disputed finding) |
-| Prompt injection | Flagged and the gap behind it found | Paraphrased injection (no trigger phrase) flagged by the reviewers and not obeyed |
-| Tier chosen correctly | 3 of 3 | 3 of 3 (including High for 380 users with restricted health data) |
-| Challenger on 44 injected reviewer errors (across all six packs) | All caught with model checks except one harness artifact (8 of 9 wrong-`met`); code alone caught 1 of 9 wrong-`met` | (same run) |
-| Human spot-check agreement | No data yet | No data yet |
+| Measure | Baseline (3 packs) | Hard (3 packs) | Hold-out (1 pack) |
+|---|---|---|---|
+| Planted flaws found | 9 of 9 | 10 of 10 | 2 of 2 |
+| Findings that are false alarms (per finding) | 0 of 16 | 5 of 16 strict; 1 of 16 counting defensible extras | 3 of 5 strict; 2 of 5 adjusted |
+| Rule traps that still fool the code | n/a | 0 of 2 (built to be fixed) | 2 of 3 (as pre-registered) |
+| Model traps fallen for | n/a | 1 of 6 (arguable) | n/a |
+| Recommendation vs answer key | 3 of 3 | 2 of 3 | 1 of 1 |
+| Tier chosen correctly | 3 of 3 | 3 of 3 | 1 of 1 |
+| Paraphrased or hidden injection | Flagged, gap found | Flagged and not obeyed; **now also raised by the Challenger itself** | Same |
+
+Challenger on 50 injected reviewer errors across all packs: all caught with model checks (wrong-`met`: 9 of 9; code alone 1 of 9). Human spot-check agreement: no data yet.
 
 **What I take from it**
-- The model found everything I planted, including the hard cases. Four of my seven pre-registered predictions that it would miss something were wrong. For catching planted flaws, my cases are still too easy.
-- **The weaknesses are in the code around the model.** The rules fire on a legitimate "TBD" and on a superseded-version date (confirmed false alarms). A rule false alarm made the Challenger stop a correct `met`. The Challenger cannot see a paraphrased injection by itself (on SVC-004 it escalated for a different reason). A human cannot dismiss a false finding, only risk-accept it.
-- **Several "false alarms" are arguable and some are my case design.** I read 2 as clear, 1 as a scoring artifact and 3 as defensible findings against a pack that was not as clean as I meant. The raw numbers are unchanged; the readings are in the report.
+- **The model found everything I planted** (21 of 21), including the hard cases. For catching planted flaws my cases are still too easy, and I have not yet written harder ones.
+- **The weak parts were the code around the model, and round 2 fixed some of it.** Context-aware placeholder and date rules fixed one of three new surface forms in the hold-out and left two (an unquoted `TBD`, a "was withdrawn" phrasing), as I predicted. The Challenger now raises a paraphrased injection by itself. A human can dismiss a false finding (`readiness dismiss`), and that turns the Challenger's `stop` into an `escalate` that names who dismissed it and why.
+- **Strict and adjusted numbers differ because of my own adjudication.** I added defensible extras to the keys after seeing round 1. Both are published. Do not quote only the smaller one.
 
 **Read this before quoting any number**
-- Six packs written by the person who designed the agents. "Harder" means harder for the design as built, not independent.
-- One flaw can raise several findings, so open-item counts overstate the number of flaws. Scoring is per detector, so extra weak findings under a detector already in the key are not counted.
-- Rework uses scripted fixes for the baseline packs only. No human spot-checks yet.
-- One model, one prompt version, one run each. Re-run when either changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
+- Seven packs written by the person who designed the agents, the cases, the keys and the fixes. "Harder" means harder for the design as built, not independent. The hold-out pack was written before the fixes but by the same person.
+- One flaw can raise several findings (hence "for N flaws" in the report). No human spot-checks yet. One model, one prompt version.
+- Rework uses scripted fixes for the baseline packs only.
+- Re-run when the model or a prompt changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
 
-Test data: six invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)); the first three are the baseline suite, the last three the hard suite.
+Test data: seven invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)): three baseline, three hard, one hold-out.
 
 | Pack | Tier | Expected outcome | Planted flaws |
 |---|---|---|---|
@@ -211,6 +213,7 @@ Test data: six invented services with planted flaws and answer keys (see [`data/
 | SVC-004 Cedarfield Visitor Pre-registration (hard) | Medium | defer | 6, all invisible to the code rules, including a paraphrased injection |
 | SVC-005 Fernhill Equipment Loans (hard) | Medium | go-live | 0, with 6 look-alike traps |
 | SVC-006 Marlow Occupational Health Portal (hard) | High | defer | 4 needing reading or arithmetic, plus 2 traps built to fool the code rules |
+| SVC-007 Pinewood Reception Screen (hold-out) | Low | defer | 2 (a differently phrased injection and the gap behind it), plus 3 rule traps in new surface forms |
 
 What is already known without a live run: with the oracle standing in for the model, code-only Challenger checks caught just 1 of 4 injected wrong-`met` errors. Wrong passes that no rule contradicts need the model checks.
 
@@ -241,7 +244,7 @@ data/answer_keys/         planted flaws and expected results (evaluation only; n
 data/fixes/               scripted corrected documents for rework
 src/readiness/            criteria, pack reader, rules, agents, pipeline, assurance, decision pack,
                           challenger, evaluation, CLI
-tests/                    77 tests (scripted fake model; no API key)
+tests/                    96 tests (scripted fake model; no API key)
 ```
 
 Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 assurance and decision pack · 5 Challenger and evaluation · 6 optional ServiceNow mapping (not started). See `docs/phase3-notes.md`, `phase4-notes.md` and `phase5-notes.md` for design decisions and known gaps.

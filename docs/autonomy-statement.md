@@ -21,7 +21,7 @@ Informed by the Berkeley agentic AI profile (Feb 2026) and a Cloud Security Alli
 1. **No write tools.** The tool set exposed to agents contains read functions only. No approve, edit-record or send capability exists to be misused.
 2. **Documents are untrusted data.** Text inside a submitted document is never an instruction. Any embedded instruction aimed at a reviewer is flagged as XDOC-04, not followed.
 3. **No evidence, no "met".** Every `met` needs a verbatim quote that the Challenger verifies by string match in code. `no_evidence` is a valid result.
-4. **Humans own risk acceptance.** `risk_accepted` can only be set by a named human with date and rationale.
+4. **Humans own risk acceptance and dismissal.** `risk_accepted` (a real gap is tolerated) and `dismissed` (a finding was a false alarm) can only be set by a named human with a date and a rationale or reason. Both are logged, listed on the decision pack, and unreachable from any agent code (a test scans the agent, model, Challenger and rule modules for the function names). Dismissal does not silence the Challenger, which reports from the pack, not from the review state.
 5. **Independent challenge.** The Challenger reports to the human, can stop or escalate a pack, and can never pass one. Its quote and rule checks are deterministic code, because a model checking a model shares many of the same blind spots.
 6. **Human sampling.** The approver audits a sample of `met` items on a regular basis; agreement is reported.
 7. **Audit trail.** Document versions, model and prompt versions, findings, challenge results and sign-offs are recorded.

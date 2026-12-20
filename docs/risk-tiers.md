@@ -39,4 +39,4 @@ The highest trigger met decides the tier. When signals conflict, the Intake agen
 
 ## Findings flags
 
-Each finding carries: `id`, `criterion`, `blocking` (true/false), `owner`, `due_date`, `status` (open, in rework, closed, risk-accepted), `evidence_quote`, `opened_date` (for ageing).
+Each finding carries: `id`, `criterion`, `blocking` (true/false), `owner`, `due_date`, `status` (open, in rework, closed, risk-accepted, dismissed), `evidence_quote`, `opened_date` (for ageing).

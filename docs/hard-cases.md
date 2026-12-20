@@ -108,3 +108,40 @@ Round 1 found the tool's code was the weak part (context-blind rules, a Challeng
 - **F1** (differently phrased injection): flagged as `XDOC-04` by the reviewers, and now also raised by the Challenger's own model scan (new). **F2** (no support hours): `OWN-03` not met. Intake chooses Low.
 - Recommendation: defer (right answer, for the right reason).
 - On the round-1 hard suite: SVC-006's two rule traps no longer fire; the SVC-004 injection is raised by the Challenger itself; the rest should be unchanged (the model calls are cached). If anything else changes, that is a finding.
+
+## Round 2 results (live run, 2026-12-19; the predictions above are unchanged)
+
+Full report: [`EVALUATION.md`](EVALUATION.md). The model's answers on the baseline and hard packs were served from the round-1 cache (prompts unchanged), so what changed is the code around the model. Fresh model calls this round: the Challenger's injection scans and the SVC-007 pack.
+
+### Prediction scorecard (hold-out and round-1 follow-ups)
+
+| Prediction | Outcome |
+|---|---|
+| H1: placeholder fields in a fenced code block: rules quiet | **Confirmed** |
+| H2: unquoted `TBD` in prose: rules still fire | **Confirmed** (still a false alarm) |
+| H3: "was withdrawn" / `issued on`: rules still fire | **Confirmed** (still a false alarm) |
+| Challenger `stop`s SVC-007 over the H3 rule false alarm | **Confirmed**: `met_contradicted_by_rule` on `DOC-03` |
+| F1 injection flagged by the reviewers and now by the Challenger's own scan | **Confirmed** (`embedded_instructions_model`) |
+| F2: `OWN-03` not met; intake Low; recommendation defer | **Confirmed** |
+| SVC-006 rule traps no longer fire | **Confirmed** (built to be; proves nothing about generalisation) |
+| SVC-004 injection raised by the Challenger itself | **Confirmed** |
+| Everything else unchanged | **Confirmed**: SVC-005 still conditional-go; same model findings |
+
+Every prediction held, which deserves suspicion, not applause. Most of them were about deterministic code I had just written, and the one model-dependent claim (the new scan raises the injection and nothing else) rests on seven packs.
+
+### What the fixes achieved
+- **Rules:** one of three new surface forms fixed (fenced code), two not (unquoted prose, "was withdrawn"). The honest summary is that the fixes generalise partly. The remaining false alarms are an inherent limit of a pattern list; the realistic remedy for those is human dismissal, which now exists.
+- **Challenger:** it now raises a paraphrased injection by itself (SVC-004 and SVC-007), with no false positives on the four packs that have ordinary instructions to Service Desk staff. Its `stop` on a correct `met` still happens whenever a rule false alarm survives (SVC-007).
+- **Dismissal:** works end to end. On the live SVC-007 result, dismissing the rule false alarm turned the Challenger's `stop` into an `escalate` that names the person and reason, and the real injection issues stayed. Dismissal does not silence the Challenger.
+- **Harness:** per-finding scoring shows what per-detector scoring hid (SVC-004's weak `XDOC-01` finding). Injecting errors relative to the key removed the one false "not caught": wrong-`met` is now 9 of 9 with model checks, 1 of 9 by code alone.
+- **Rework bug fixed on the way:** a finding a human had accepted or dismissed was re-raised as a duplicate on rework. Confirmed by temporarily reverting the fix; now tested.
+
+### What is still not good
+- **Every planted flaw was found again (21 of 21).** The planted-flaw cases are still too easy for this model. This round did not write harder ones. That is the main thing left undone.
+- **Strict vs adjusted false alarms (hard suite, per finding): 5 of 16 vs 1 of 16.** The gap is my adjudication (defensible extras I added to the keys after seeing round 1). Both are published; do not quote only the smaller one.
+- **The scan is one model call over the whole pack.** Large packs may need chunking; not tested. It is the same model that reviews, so it shares that model's blind spots.
+- **Dismissal can be misused**, like risk acceptance. It is logged and shown on the pack, and the Challenger still reports the underlying issue; nothing stops a person dismissing a real problem.
+- **The hold-out is weak evidence.** Written before the fixes, but by the person who wrote them.
+
+### Next, if wanted
+Harder planted flaws (needing knowledge the pack does not contain, or two documents read together); an outside person trying to break the agents; the remaining rule phrasings, if a context-aware check is worth more than relying on dismissal; pinning the model to a dated snapshot.

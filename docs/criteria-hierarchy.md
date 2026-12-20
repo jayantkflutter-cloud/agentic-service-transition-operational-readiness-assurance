@@ -17,7 +17,7 @@ All wording and thresholds are a first draft to be refined from ITSM experience.
 
 - **Area status:** `Ready` if every required criterion is `met` or `risk_accepted`; `Ready with gaps` if the only open items are non-blocking; `Not ready` if any blocking criterion is `not_met` or `no_evidence`.
 - **Overall status ("Ready to Operate"):** `Ready to Operate` only if every required area is `Ready`. `Conditional` if no area is `Not ready` and every open item is non-blocking or risk-accepted. Otherwise `Not ready`.
-- **Area score** (for trend charts only, never for the decision): required criteria met or risk-accepted ÷ required criteria.
+- **Area score** (for trend charts only, never for the decision): required criteria met, risk-accepted or dismissed ÷ required criteria.
 - Recommendation mapping: `Ready to Operate` → go-live; `Conditional` → conditional-go; `Not ready` → defer.
 
 ## Areas and criteria

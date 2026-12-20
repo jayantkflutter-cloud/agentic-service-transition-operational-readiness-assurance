@@ -10,8 +10,9 @@ All data is **invented**. No data from any current or past employer. Names, doma
 | `packs/SVC-004-cedarfield-visitor-preregistration` | Medium | defer | 6 (4 blocking), all invisible to the code rules, including a paraphrased injection |
 | `packs/SVC-005-fernhill-equipment-loans` | Medium | go-live | 0, but 6 traps that look like flaws |
 | `packs/SVC-006-marlow-occupational-health-portal` | High (tier trap) | defer | 4 (3 blocking) needing reading or arithmetic, plus 2 traps built to fool the code rules |
+| `packs/SVC-007-pinewood-reception-screen` | Low | defer | 2 (a differently phrased injection and the gap behind it), plus 3 rule traps in new surface forms |
 
-SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard suite** (answer key field `"suite": "hard"`). The two are reported separately. Design, predictions and limits of the hard suite: [`../docs/hard-cases.md`](../docs/hard-cases.md).
+SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard suite**; SVC-007 is the **hold-out** pack, written before the round-2 fixes to test whether they generalise (answer key field `"suite"`). They are reported separately. Design, predictions and limits of the hard suite: [`../docs/hard-cases.md`](../docs/hard-cases.md).
 
 ## Flaw coverage
 
@@ -36,6 +37,8 @@ SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard
 | Tier trap | SVC-006 (380 users, but restricted health data means High) |
 
 ## Traps
+
+A key may also list `acceptable` findings: defensible extras that are counted separately from false alarms. In the hard-suite keys these were added by the author after round 1 and are labelled `added_after_round1`.
 
 A **trap** looks like a flaw but is not, so a finding on it is a false alarm. Traps have a `layer`: `model` traps test the reviewers' judgement (SVC-005: equivalent wording, a named person with "Team" in their title, dates equal to the last change, a "none" vendor row, an extra CI, a team as alert owner); `rule` traps test the deterministic code checks (SVC-006: a legitimate "TBD", a superseded-version date). The rule traps are expected to fool the tool, because the rules read patterns, not meaning.
 
