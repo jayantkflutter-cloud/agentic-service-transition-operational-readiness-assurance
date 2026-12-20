@@ -39,6 +39,7 @@ The agents did well on single-document problems. They did worse when a criterion
 - **Invented data only.** No real company, product, person, customer or incident, and nothing from your current or past employer. Use `.example` domains.
 - **Markdown files only**, at most 13 files and about 100 KB in total. Plain text injections are fine. No links, scripts, macros or attachments.
 - **Say how hard you expect it to be** in the issue (easy, medium, hard) before you see the result. I will record it.
+- **Licence.** By submitting a pack you agree that it, and the result of running the tool on it, may be published in this repository and in [`docs/EVALUATION.md`](docs/EVALUATION.md) under the same [MIT licence](LICENSE) as the rest of the project. Your answer key is yours until you reveal it; once you post it in the issue it is covered too. If you want your pack to stay private, do not submit it.
 - Please keep it good-natured. Finding a flaw in this project is the whole point.
 
 ## What I commit to
