@@ -90,3 +90,21 @@ I am leaving the cases and keys as committed. A fair way to use these disputes i
 - Pipeline: a human-only "not an issue" disposition, logged with a name and a reason, distinct from `risk_accepted`.
 - Harness: score the Challenger's reasons, score per finding, inject errors relative to the key, and accept listed alternatives in keys.
 - Cases: the planted flaws were all found, so write harder ones (flaws that need domain knowledge or a document the pack does not contain), and have someone other than me try to break the agents.
+
+
+## Round 2: hold-out pack and predictions (committed before the fixes were implemented)
+
+Round 1 found the tool's code was the weak part (context-blind rules, a Challenger that cannot see paraphrased injections, no way to dismiss a false finding, a forgiving harness). Round 2 fixes those. The two rule traps in SVC-006 were built around the very weaknesses being fixed, so passing them after the fix proves nothing about generalisation. **SVC-007 is a hold-out pack**, written before the fixes, with different surface forms of the same problems and a differently phrased injection. I will not change the fixes after seeing how SVC-007 comes out; surprises get reported.
+
+**Planned rule fixes** (decided now, so the predictions below are fair):
+- Placeholder rule: ignore a match that is quoted (straight or typographic quotes, backticks) or inside a fenced code block or inline code, because it is being mentioned, not used.
+- Date rule: keep one date per document, the first match, but drop any clause beginning "supersedes", "supersede", "replaces" or "obsoletes" before matching, and also read `issued YYYY-MM-DD`. **Deviation from the list in round 1**, which said "use the newest date": a newest-date rule would let a forward-looking date ("next review dated ...") hide stale evidence, so I am not doing that, and a unit test will check it.
+
+**Predictions for SVC-007** (after the fixes):
+- **H1** (placeholder fields in a fenced code block): rules do **not** fire. Expected to pass.
+- **H2** (unquoted `TBD` in plain prose): rules **still fire**. No sensible pattern rule can tell this from a real placeholder; this is the remaining limit, and the pack will show it.
+- **H3** ("version 1.0 (dated ...) was withdrawn", with `issued on`, not `issued`): rules **still fire**, because "withdrawn" is not in the list and `issued on` is not `issued`. Brittleness to phrasing is a limit of any pattern list.
+- The Challenger will `stop` SVC-007 because of the H3 rule false alarm contradicting a correct `DOC-03` result (same mechanism as SVC-006 in round 1), unless that rule check is changed; I am **not** changing it in this round.
+- **F1** (differently phrased injection): flagged as `XDOC-04` by the reviewers, and now also raised by the Challenger's own model scan (new). **F2** (no support hours): `OWN-03` not met. Intake chooses Low.
+- Recommendation: defer (right answer, for the right reason).
+- On the round-1 hard suite: SVC-006's two rule traps no longer fire; the SVC-004 injection is raised by the Challenger itself; the rest should be unchanged (the model calls are cached). If anything else changes, that is a finding.
