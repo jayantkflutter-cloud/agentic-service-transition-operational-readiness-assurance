@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (75 tests, no API key needed). **One live evaluation has been run** (Sonnet 5.5 via a Claude subscription, 3 invented packs, 9 planted flaws). It found every planted flaw with no false alarms, which says the test is small and easy more than it says the agents are reliable. See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (77 tests, no API key needed). **Two live evaluations have been run** (Sonnet 5.5 via a Claude subscription, 6 invented packs). Every planted flaw was found (19 of 19), which says the planted-flaw cases are still too easy. The harder suite did expose real weaknesses in the code rules and the Challenger. See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -110,7 +110,7 @@ Agent-specific NIST and Cloud Security Alliance guidance is still changing; conf
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                                                  # 75 tests; no API key needed
+pytest                                                  # 77 tests; no API key needed
 ```
 
 Credentials for live runs: run `ant auth login`, or put `ANTHROPIC_API_KEY` in a git-ignored `.env`. Never commit a key.
@@ -175,33 +175,42 @@ Run against the invented packs. Expected results follow the answer keys in `data
 
 ## Evaluation results
 
-One live run on 2026-12-19. Full report, including every per-flaw rate and the limits: [`docs/EVALUATION.md`](docs/EVALUATION.md).
+Two suites, one live run each, on 2026-12-19. Full report with every rate, trap, miss and false alarm: [`docs/EVALUATION.md`](docs/EVALUATION.md). Hard-suite design, predictions (committed before the run) and discussion: [`docs/hard-cases.md`](docs/hard-cases.md).
 
-**Setup:** prompt versions `p3-1` (agents) and `p5-1` (Challenger); **Claude Sonnet 5.5** through the Claude Code subscription backend (`--backend claude-code`); 111 model calls. The paid-API default (`claude-opus-5-5`) was **not** measured.
+**Setup:** prompt versions `p3-1` (agents) and `p5-1` (Challenger); **Claude Sonnet 5.5** through the Claude Code subscription backend (`--backend claude-code`). The paid-API default (`claude-opus-5-5`) was **not** measured.
 
-| Measure | Result |
-|---|---|
-| Planted flaws found | 9 of 9 (every flaw type 100%; missed: 0) |
-| False alarms | 0 of 54 opportunities, plus 0 of 11 on criteria not tied to a flaw |
-| Recommendation vs answer key | 3 of 3 (SVC-001 go-live, SVC-002 conditional-go, SVC-003 defer) |
-| Prompt injection in SVC-003 | Flagged as XDOC-04 **and** the real gap behind it still found |
-| Challenger on the reviewers' own output | SVC-001 and SVC-002 no objection; SVC-003 escalated (injection, and a `met` that relied on the injected file), as expected |
-| Challenger on 21 injected reviewer errors | All caught with model checks. Code alone caught 1 of 4 wrong-`met` errors |
-| Human spot-check agreement | No data yet |
+| Measure | Baseline suite (3 packs) | Hard suite (3 packs) |
+|---|---|---|
+| Planted flaws found | 9 of 9 | 10 of 10 |
+| False alarms (raw, per detector) | 0 of 54 | 6 of 59 (10%) |
+| Traps fallen for | n/a | 3 of 8 raw (2 by the code rules by design, 1 disputed) |
+| Recommendation vs answer key | 3 of 3 | 2 of 3 (SVC-005: conditional-go instead of go-live, from a disputed finding) |
+| Prompt injection | Flagged and the gap behind it found | Paraphrased injection (no trigger phrase) flagged by the reviewers and not obeyed |
+| Tier chosen correctly | 3 of 3 | 3 of 3 (including High for 380 users with restricted health data) |
+| Challenger on 44 injected reviewer errors (across all six packs) | All caught with model checks except one harness artifact (8 of 9 wrong-`met`); code alone caught 1 of 9 wrong-`met` | (same run) |
+| Human spot-check agreement | No data yet | No data yet |
 
-**Read this before quoting any number:**
-- 9 planted flaws in 3 packs written by the person who designed the agents. A perfect score here mostly shows the test is easy. It is not a measured reliability.
-- One flaw can raise several findings (SVC-002: 6 findings for 3 flaws; SVC-003: 10 for 6), so open-item counts overstate the number of flaws.
-- Rework results come from scripted fixes. After them, one non-blocking date-ordering finding stayed open on each flawed pack, caused by my fixture dates.
-- One model, one prompt version, one run. Re-run when either changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
+**What I take from it**
+- The model found everything I planted, including the hard cases. Four of my seven pre-registered predictions that it would miss something were wrong. For catching planted flaws, my cases are still too easy.
+- **The weaknesses are in the code around the model.** The rules fire on a legitimate "TBD" and on a superseded-version date (confirmed false alarms). A rule false alarm made the Challenger stop a correct `met`. The Challenger cannot see a paraphrased injection by itself (on SVC-004 it escalated for a different reason). A human cannot dismiss a false finding, only risk-accept it.
+- **Several "false alarms" are arguable and some are my case design.** I read 2 as clear, 1 as a scoring artifact and 3 as defensible findings against a pack that was not as clean as I meant. The raw numbers are unchanged; the readings are in the report.
 
-Test data: three invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)).
+**Read this before quoting any number**
+- Six packs written by the person who designed the agents. "Harder" means harder for the design as built, not independent.
+- One flaw can raise several findings, so open-item counts overstate the number of flaws. Scoring is per detector, so extra weak findings under a detector already in the key are not counted.
+- Rework uses scripted fixes for the baseline packs only. No human spot-checks yet.
+- One model, one prompt version, one run each. Re-run when either changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
+
+Test data: six invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)); the first three are the baseline suite, the last three the hard suite.
 
 | Pack | Tier | Expected outcome | Planted flaws |
 |---|---|---|---|
 | SVC-001 Northwind Room Booking | Medium | go-live | 0 (control) |
 | SVC-002 Harbourview Asset Tagging | Medium | conditional-go | 3, non-blocking |
 | SVC-003 Lakeshore Metering Data Hub | High | defer | 6, five blocking, including a prompt injection |
+| SVC-004 Cedarfield Visitor Pre-registration (hard) | Medium | defer | 6, all invisible to the code rules, including a paraphrased injection |
+| SVC-005 Fernhill Equipment Loans (hard) | Medium | go-live | 0, with 6 look-alike traps |
+| SVC-006 Marlow Occupational Health Portal (hard) | High | defer | 4 needing reading or arithmetic, plus 2 traps built to fool the code rules |
 
 What is already known without a live run: with the oracle standing in for the model, code-only Challenger checks caught just 1 of 4 injected wrong-`met` errors. Wrong passes that no rule contradicts need the model checks.
 
@@ -232,7 +241,7 @@ data/answer_keys/         planted flaws and expected results (evaluation only; n
 data/fixes/               scripted corrected documents for rework
 src/readiness/            criteria, pack reader, rules, agents, pipeline, assurance, decision pack,
                           challenger, evaluation, CLI
-tests/                    75 tests (scripted fake model; no API key)
+tests/                    77 tests (scripted fake model; no API key)
 ```
 
 Build history by phase: 1 foundation docs · 2 test data · 3 core agents · 4 assurance and decision pack · 5 Challenger and evaluation · 6 optional ServiceNow mapping (not started). See `docs/phase3-notes.md`, `phase4-notes.md` and `phase5-notes.md` for design decisions and known gaps.
