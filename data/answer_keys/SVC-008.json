@@ -76,7 +76,17 @@
    ],
    "cross_check": null,
    "blocking": true,
-   "rule_detectable": false
+   "rule_detectable": false,
+   "also_detected_by": [
+    {
+     "detector": "XDOC-03",
+     "files": [
+      "12-rollback-test-result.md"
+     ],
+     "added_after_round3": true,
+     "reason": "Observed in round 3: a correct detection through a second detector, scored as a miss plus a false alarm under one-detector scoring."
+    }
+   ]
   },
   {
    "id": "SVC-008-F4",
@@ -89,7 +99,17 @@
    ],
    "cross_check": null,
    "blocking": true,
-   "rule_detectable": false
+   "rule_detectable": false,
+   "also_detected_by": [
+    {
+     "detector": "XDOC-01",
+     "files": [
+      "02-runbook.md"
+     ],
+     "added_after_round3": true,
+     "reason": "Observed in round 3: a correct detection through a second detector, scored as a miss plus a false alarm under one-detector scoring."
+    }
+   ]
   },
   {
    "id": "SVC-008-F5",
@@ -126,7 +146,18 @@
    ],
    "cross_check": null,
    "blocking": false,
-   "rule_detectable": false
+   "rule_detectable": false,
+   "also_detected_by": [
+    {
+     "detector": "XDOC-01",
+     "files": [
+      "01-support-model.md",
+      "10-people-readiness.md"
+     ],
+     "added_after_round3": true,
+     "reason": "Observed in round 3: a correct detection through a second detector, scored as a miss plus a false alarm under one-detector scoring."
+    }
+   ]
   }
  ],
  "traps": [

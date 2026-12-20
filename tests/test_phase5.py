@@ -499,3 +499,43 @@ def test_rule_trap_predictions_are_scored(oracle_run):
     assert traps["SVC-007-T1"]["predicted"] == "quiet" and traps["SVC-007-T1"]["as_predicted"]
     assert traps["SVC-007-T2"]["predicted"] == "fires" and traps["SVC-007-T2"]["as_predicted"]
     assert traps["SVC-005-T1"]["predicted"] is None                     # model traps carry no prediction
+
+
+# ---------------------------------------------------------------- re-scoring (added after round 3)
+
+def _st(nonmet=(), cross=()):
+    return {"results": {c: {"result": "not_met"} for c in nonmet},
+            "cross_findings": [{"check_id": c, "file": f, "citations": [{"file": x} for x in cites]} for c, f, cites in cross]}
+
+
+def test_rescoring_counts_a_second_detector_and_leaves_the_original_scoring_alone():
+    flaw = {"id": "F", "type": "impossible_date", "file": "12-test.md", "detail": "d", "criteria": ["RBK-03"],
+            "cross_check": None, "also_detected_by": [{"detector": "XDOC-03", "files": ["12-test.md"]}]}
+    got = evaluation.flaw_caught(flaw, _st(cross=[("XDOC-03", "12-test.md", ["00-sub.md"])]))
+    assert got["caught"] is False and got["caught_rescored"] is True            # original unchanged
+    assert evaluation.flaw_caught(flaw, _st(cross=[("XDOC-03", "99-other.md", [])]))["caught_rescored"] is False   # wrong file
+    assert evaluation.flaw_caught({**flaw, "also_detected_by": []}, _st(cross=[("XDOC-03", "12-test.md", [])]))["caught_rescored"] is False
+    assert evaluation.flaw_caught(flaw, _st(nonmet=["RBK-03"]))["caught"] is True
+
+
+def test_rescored_traps_forgive_only_detections_that_a_planted_flaw_claims():
+    key = {"planted_flaws": [{"id": "F", "file": "12-test.md", "criteria": ["PPL-01"], "cross_check": None,
+                              "also_detected_by": [{"detector": "XDOC-03", "files": ["12-test.md"]}]}],
+           "traps": [{"id": "T1", "kind": "k", "layer": "model", "files": ["10-people.md"], "detectors": ["PPL-01"], "why_not_a_flaw": "w"},
+                     {"id": "T2", "kind": "k", "layer": "model", "files": ["00-sub.md"], "detectors": ["XDOC-03"], "why_not_a_flaw": "w"},
+                     {"id": "T3", "kind": "k", "layer": "rule", "files": ["03-kb.md"], "detectors": ["XDOC-02"], "why_not_a_flaw": "w"}]}
+    st = _st(nonmet=["PPL-01"], cross=[("XDOC-03", "12-test.md", ["00-sub.md"]), ("XDOC-02", "03-kb.md", [])])
+    t = {x["id"]: x for x in evaluation.trap_results(key, st)}
+    assert t["T1"]["fell_for"] and not t["T1"]["fell_for_rescored"]             # PPL-01 is the planted flaw's own detection
+    assert t["T2"]["fell_for"] and not t["T2"]["fell_for_rescored"]             # XDOC-03 on the flaw's own file
+    assert t["T3"]["fell_for"] and t["T3"]["fell_for_rescored"]                 # a real false alarm stays one
+    st2 = _st(cross=[("XDOC-03", "00-sub.md", [])])                             # same detector, on an unrelated file
+    assert {x["id"]: x for x in evaluation.trap_results(key, st2)}["T2"]["fell_for_rescored"]
+
+
+def test_rescoring_changes_no_number_for_the_earlier_suites(oracle_run):
+    for name in ("baseline", "hard", "holdout"):
+        rs = oracle_run["suites"][name]["rescored"]
+        assert rs["flaws"]["caught"] == rs["flaws"]["caught_rescored"]
+        assert rs["findings"]["unexplained"] == rs["findings"]["unexplained_rescored"]
+        assert rs["traps"]["fell_for"] == rs["traps"]["fell_for_rescored"]

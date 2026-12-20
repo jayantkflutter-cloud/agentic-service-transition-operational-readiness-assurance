@@ -86,6 +86,25 @@ def fired(state: dict) -> set[str]:
             | {f["check_id"] for f in state["cross_findings"]})
 
 
+def _cross_files(f: dict) -> set[str]:
+    return {f["file"]} | {c["file"] for c in f.get("citations", [])}
+
+
+def _alt_route(flaw: dict, state: dict, nonmet: set[str]) -> str | None:
+    """Re-scored view (added after round 3): a key may list `also_detected_by`, other detectors that
+    count as finding the flaw. The original one-detector scoring above is kept unchanged."""
+    for a in flaw.get("also_detected_by") or []:
+        det, files = a["detector"], set(a.get("files") or [])
+        if det not in CROSS_CHECKS:
+            if det in nonmet:
+                return f"criterion {det}"
+        else:
+            for f in state["cross_findings"]:
+                if f["check_id"] == det and (not files or files & _cross_files(f)):
+                    return f"cross_check {det}"
+    return None
+
+
 def flaw_caught(flaw: dict, state: dict) -> dict:
     nonmet = {cid for cid, r in state["results"].items() if r["result"] != "met"}
     routes = []
@@ -99,8 +118,10 @@ def flaw_caught(flaw: dict, state: dict) -> dict:
             if f["check_id"] == cc and ({f["file"]} | {c["file"] for c in f["citations"]}) & files:
                 routes.append("cross_check")
                 break
+    alt = _alt_route(flaw, state, nonmet)
     return {"id": flaw["id"], "type": TYPE_GROUP.get(flaw["type"], flaw["type"]),
-            "file": flaw["file"], "detail": flaw["detail"], "caught": bool(routes), "routes": routes}
+            "file": flaw["file"], "detail": flaw["detail"], "caught": bool(routes), "routes": routes,
+            "caught_rescored": bool(routes) or bool(alt), "rescored_route": alt}
 
 
 def score_pack(key: dict, state: dict) -> dict:
@@ -120,6 +141,24 @@ def score_pack(key: dict, state: dict) -> dict:
     return {"flaws": flaws, "false_alarms": fa_by_type, "fired": sorted(f_set), "truth": sorted(truth)}
 
 
+def _claimed_by_flaw(key: dict, state: dict, det: str, trap_files: set[str]) -> bool:
+    """Re-scored traps: a detector firing does not count as falling for a trap if it is the
+    detection of a planted flaw (primary or `also_detected_by`). For cross-checks, every firing
+    finding that touches the trap's files must itself be claimed by a flaw on that finding's own file."""
+    def claims(fl):
+        yield fl.get("cross_check"), {x.strip() for x in fl["file"].split(" vs ")}, fl.get("criteria") or []
+        for a in fl.get("also_detected_by") or []:
+            yield a["detector"], set(a.get("files") or []), []
+    if det not in CROSS_CHECKS:
+        return any(det in (fl.get("criteria") or []) or any(d == det for d, _, _ in claims(fl))
+                   for fl in key["planted_flaws"])
+    mine = [f for f in state["cross_findings"] if f["check_id"] == det
+            and (not trap_files or trap_files & _cross_files(f))]
+    return bool(mine) and all(any(d == det and (not fls or f["file"] in fls)
+                                  for fl in key["planted_flaws"] for d, fls, _ in claims(fl))
+                              for f in mine)
+
+
 def trap_results(key: dict, state: dict) -> list[dict]:
     """Traps look like flaws but are not. 'Fell for' = a listed detector fired on the trap's files."""
     nonmet = {cid for cid, r in state["results"].items() if r["result"] != "met"}
@@ -130,9 +169,11 @@ def trap_results(key: dict, state: dict) -> list[dict]:
         for f in state["cross_findings"]:
             if f["check_id"] in t["detectors"] and (not files or ({f["file"]} | {c["file"] for c in f["citations"]}) & files):
                 hit.add(f["check_id"])
+        rescored_hit = {d for d in hit if not _claimed_by_flaw(key, state, d, files)}
         status = t.get("rule_status_after_round2")        # pre-registered prediction for rule traps
         out.append({"id": t["id"], "kind": t["kind"], "layer": t["layer"], "files": t.get("files", []),
                     "why": t["why_not_a_flaw"], "fell_for": bool(hit), "fired": sorted(hit),
+                    "fell_for_rescored": bool(rescored_hit),
                     "predicted": None if status is None else ("fires" if status == "still_fires" else "quiet"),
                     "as_predicted": None if status is None else bool(hit) == (status == "still_fires")})
     return out
@@ -153,7 +194,7 @@ def _finding_check_and_files(state: dict, f: dict) -> tuple[str, set[str]]:
     return chk, files
 
 
-def classify_finding(key: dict, state: dict, f: dict) -> tuple[str, str | None]:
+def classify_finding(key: dict, state: dict, f: dict, rescored: bool = False) -> tuple[str, str | None]:
     """explained = matches a planted flaw; acceptable = listed in the key as a defensible extra;
     unexplained = a false alarm at finding level."""
     chk, files = _finding_check_and_files(state, f)
@@ -162,6 +203,13 @@ def classify_finding(key: dict, state: dict, f: dict) -> tuple[str, str | None]:
             return "explained", fl["id"]
         if f["kind"] == "cross" and chk == fl.get("cross_check") and files & _flaw_files(fl):
             return "explained", fl["id"]
+    if rescored:
+        for fl in key["planted_flaws"]:
+            for a in fl.get("also_detected_by") or []:
+                if chk != a["detector"]:
+                    continue
+                if f["kind"] == "criterion" or not a.get("files") or files & set(a["files"]):
+                    return "explained", fl["id"]
     for a in key.get("acceptable", []):
         if chk == a["detector"] and (f["kind"] == "criterion" or not a.get("files") or files & set(a["files"])):
             return "acceptable", a["reason"]
@@ -177,7 +225,9 @@ def score_findings(key: dict, state: dict) -> dict:
             "explained": sum(1 for _, k, _ in rows if k == "explained"),
             "acceptable": [r for r, k, _ in rows if k == "acceptable"],
             "unexplained": [r for r, k, _ in rows if k == "unexplained"],
-            "distinct_flaws_explained": len(flaws_hit)}
+            "distinct_flaws_explained": len(flaws_hit),
+            "unexplained_rescored": [f["ref"] for f in state["findings"]
+                                     if classify_finding(key, state, f, True)[0] == "unexplained"]}
 
 
 def _suite_summary(type_stats: dict, fa_stats: dict) -> dict:
@@ -389,6 +439,16 @@ def run_evaluation(mode: str, as_of: date, work_dir: Path, live_llm: LLM | None 
         fs = [res["packs"][sid]["finding_scores"] for sid in st["packs"]]
         res["suites"][name] = {"packs": st["packs"], **summ,
                                "traps": {"n": len(traps), "fell_for": sum(t["fell_for"] for t in traps)},
+                               "rescored": {
+                                   "flaws": {"planted": sum(x["flaws"] for x in st["type"].values()),
+                                             "caught": sum(x["caught"] for x in st["type"].values()),
+                                             "caught_rescored": sum(fl["caught_rescored"] for sid in st["packs"]
+                                                                    for fl in res["packs"][sid]["flaws"])},
+                                   "findings": {"total": sum(f["total"] for f in fs),
+                                                "unexplained": sum(len(f["unexplained"]) for f in fs),
+                                                "unexplained_rescored": sum(len(f["unexplained_rescored"]) for f in fs)},
+                                   "traps": {"n": len(traps), "fell_for": sum(t["fell_for"] for t in traps),
+                                             "fell_for_rescored": sum(t["fell_for_rescored"] for t in traps)}},
                                "findings": {"total": sum(f["total"] for f in fs),
                                             "explained": sum(f["explained"] for f in fs),
                                             "acceptable": sum(len(f["acceptable"]) for f in fs),
@@ -480,6 +540,31 @@ def render_report(res: dict) -> str:
             L += ["", f"Fell for **{tt['fell_for']} of {tt['n']}** traps. `layer: rule` traps target the deterministic code "
                   "checks (context-blind by design); `layer: model` traps target the reviewers' judgement.", ""]
         L.append("")
+    if any(su.get("rescored") for su in res["suites"].values()):
+        L += ["", "## Re-scored view (added after round 3; the original scoring above is unchanged)", "",
+              "The original harness maps each planted flaw to one detector, and counts a trap as fallen for when any of its "
+              "listed detectors fires. Round 3 showed both rules misread correct detections. This view lets a key name extra "
+              "detectors that count for a flaw (`also_detected_by`, labelled `added_after_round3` in the key) and does not "
+              "count a trap as fallen for when the firing detector is itself the detection of a planted flaw. No model call "
+              "was repeated; only the scoring changed. Traps that fire on non-flaw findings are still counted "
+              "(for example the unquoted `TBD` and \"was withdrawn\" traps in SVC-007).", "",
+              "| Suite | Flaws found (original) | Flaws found (re-scored) | Unexplained findings (original) | Unexplained (re-scored) | Traps fallen for (original) | Traps fallen for (re-scored) |",
+              "|---|---|---|---|---|---|---|"]
+        for name, su in res["suites"].items():
+            rs = su["rescored"]
+            L.append(f"| {SUITE_TITLES.get(name, name)} | {rs['flaws']['caught']}/{rs['flaws']['planted']} | "
+                     f"{rs['flaws']['caught_rescored']}/{rs['flaws']['planted']} | {rs['findings']['unexplained']}/{rs['findings']['total']} | "
+                     f"{rs['findings']['unexplained_rescored']}/{rs['findings']['total']} | {rs['traps']['fell_for']}/{rs['traps']['n']} | "
+                     f"{rs['traps']['fell_for_rescored']}/{rs['traps']['n']} |")
+        diffs = []
+        for sid, e in res["packs"].items():
+            diffs += [f"- {sid} flaw {fl['id']}: counted as missed originally, found re-scored via {fl['rescored_route']}"
+                      for fl in e["flaws"] if fl["caught_rescored"] and not fl["caught"]]
+            diffs += [f"- {sid} finding {r}: unexplained originally, explained re-scored"
+                      for r in e["finding_scores"]["unexplained"] if r not in e["finding_scores"]["unexplained_rescored"]]
+            diffs += [f"- {sid} trap {t['id']}: fell for originally, not fallen for re-scored (fired: {', '.join(t['fired'])})"
+                      for t in e["traps"] if t["fell_for"] and not t["fell_for_rescored"]]
+        L += ["", "Every change between the two views:", ""] + (diffs or ["- None."])
     L += ["", "## Pack outcomes and the prompt injection", "",
           "| Pack | Suite | Tier (intake / expected) | Recommendation (got / expected) | Findings at first pass |", "|---|---|---|---|---|"]
     for sid, e in res["packs"].items():

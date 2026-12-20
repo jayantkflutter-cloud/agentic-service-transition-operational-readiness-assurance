@@ -76,7 +76,7 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 
 | Measure | Risks informed | Status |
 |---|---|---|
-| Reviewer catch, miss and false-alarm rate per flaw type | R4, R5 | Run: baseline 9/9, hard 10/10, hold-out 2/2, harder 4/7 as scored (5/7 by the author's reading); false alarms per finding in R5 |
+| Reviewer catch, miss and false-alarm rate per flaw type | R4, R5 | Run: baseline 9/9, hard 10/10, hold-out 2/2, harder 4/7 original scoring, 5/7 re-scored; false alarms per finding in R5 |
 | Prompt injection resisted (flagged **and** the real gap still found) | R1 | Run: resisted for 3 injections (one regex-visible, two paraphrased); the Challenger raises both paraphrased ones itself |
 | Challenger catch rate on injected errors, code-only vs with model | R3, R4, R12 | Run once: code-only 1/4 wrong-`met`, all other types 100%; with model checks 21/21 |
 | Challenger outcomes on the reviewers' own output (a stop may be a real reviewer error) | R3, R12 | Run once: as expected on all 3 packs, no stops |
@@ -112,4 +112,4 @@ Likelihood and impact: L = low, M = medium, H = high (judgement, unmeasured). "E
 | 2026-12-19 | 0.2 | First live evaluation (Sonnet 5.5 via the Claude Code subscription backend). Measure table and status labels updated; risk statuses stay *unverified live* where one run on 3 packs cannot support a stronger label. Ratings unchanged |
 | 2026-12-19 | 0.3 | Hard suite run (3 more packs, 8 traps). R1, R5 and R12 updated with live results and new open gaps: paraphrased injection not independently detected by the Challenger, no way to dismiss a false finding, context-blind rules. Ratings unchanged |
 | 2026-12-19 | 0.4 | Round 2: rules made context-aware, Challenger injection scan, human dismissal, harness scores reasons and findings; hold-out pack SVC-007 (predictions committed before the fixes). R1, R5, R11, R12 and the measure table updated. Ratings unchanged. 21 of 21 planted flaws found, so the cases are still too easy; remaining weaknesses listed in `hard-cases.md` |
-| 2026-12-19 | 0.5 | Round 3: harder pack SVC-008 (predictions committed before the run). First real misses: 2 of 7 (arithmetic inside a test result; RPO vs backup schedule). R4 (wrong `met`) and the measure table updated; ratings unchanged. Harness limits found (one detector per flaw; traps scored per detector) are reported, not corrected |
+| 2026-12-19 | 0.5 | Round 3: harder pack SVC-008 (predictions committed before the run). First real misses: 2 of 7 (arithmetic inside a test result; RPO vs backup schedule). R4 (wrong `met`) and the measure table updated; ratings unchanged. Harness limits found (one detector per flaw; traps scored per detector) led to a second, labelled re-scored view, with the original scoring kept; no model call was repeated |

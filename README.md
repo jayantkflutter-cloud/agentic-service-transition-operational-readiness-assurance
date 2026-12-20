@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (96 tests, no API key needed). **Three rounds of live evaluation have been run** (Sonnet 5.5 via a Claude subscription, 8 invented packs). The first 21 planted flaws were all found, which showed the cases were too easy; the harder pack (SVC-008) produced the first misses (5 of 7 found by my reading, 4 of 7 as scored). See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (96 tests, no API key needed). **Three rounds of live evaluation have been run** (Sonnet 5.5 via a Claude subscription, 8 invented packs). The first 21 planted flaws were all found, which showed the cases were too easy; the harder pack (SVC-008) produced the first misses (4 of 7 found as originally scored, 5 of 7 after a labelled re-scoring). See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -182,8 +182,8 @@ Three live rounds on 2026-12-19. Full report with every rate, trap, miss and fal
 
 | Measure | Baseline (3 packs) | Hard (3) | Hold-out (1) | Harder (1) |
 |---|---|---|---|---|
-| Planted flaws found | 9 of 9 | 10 of 10 | 2 of 2 | **4 of 7 as scored; 5 of 7 by my reading** |
-| Findings that are false alarms (per finding, strict) | 0 of 16 | 5 of 16 (1 of 16 counting defensible extras) | 3 of 5 (2 of 5 adjusted) | 3 of 7 as scored; none by my reading |
+| Planted flaws found | 9 of 9 | 10 of 10 | 2 of 2 | **4 of 7 original scoring; 5 of 7 re-scored** |
+| Findings that are false alarms (per finding, strict) | 0 of 16 | 5 of 16 (1 of 16 counting defensible extras) | 3 of 5 (2 of 5 adjusted) | 3 of 7 original; 0 re-scored |
 | Rule traps that still fool the code | n/a | 0 of 2 (built to be fixed) | 2 of 3 (as pre-registered) | n/a |
 | Recommendation vs answer key | 3 of 3 | 2 of 3 | 1 of 1 | 1 of 1 |
 | Tier chosen correctly | 3 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
@@ -194,7 +194,7 @@ Challenger on 58 injected reviewer errors across all packs: all caught with mode
 **What I take from it**
 - **The first three suites were too easy** (21 of 21 found). The harder pack was written to fix that, with its predictions committed before the run, and it produced two real misses.
 - **The two misses are numbers that look fine but are not:** a continuity test whose steps add up to 5h15 while the document says 3h55 and "within the 4-hour objective", and a 15-minute recovery point against a nightly backup. Both sit behind criteria whose wording is satisfied literally, and the reviewers followed the wording. The same model did well when a criterion pointed it at the right files: a rota against a leave table, a roster against a different document's headcount, a runbook for other components, an impossible date, an injection in Spanish.
-- **The scoring is stricter than reality in places.** The harness maps each flaw to one detector, so a correct second detection counts as a miss plus a false alarm, and it scores traps per detector, not per finding. I froze the key and scoring before the run and did not correct them afterwards. The report shows the raw numbers and my reading beside them, labelled as post hoc.
+- **The original scoring was stricter than reality in places, so I added a second, labelled view.** The harness mapped each flaw to one detector, so a correct second detection counted as a miss plus a false alarm, and it scored traps per detector, not per finding. The re-scored view lets a key name extra detectors and forgives a trap only when the firing detector is a planted flaw's own detection. It changed only SVC-008 (flaws found 4 to 5 of 7, unexplained findings 3 to 0, traps fallen for 3 to 0), used no new model calls, and the report lists every change. It was designed after the fact by the person who wrote the key, so quote the original numbers first.
 - **Round 2 fixes** (context-aware rules, the Challenger's own injection scan, human dismissal) still stand: the rules fixed one of three new surface forms in the hold-out, and a surviving rule false alarm still makes the Challenger `stop` a correct result until a human dismisses it.
 
 **Read this before quoting any number**

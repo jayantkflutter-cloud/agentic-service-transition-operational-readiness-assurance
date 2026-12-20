@@ -185,7 +185,7 @@ Full report: [`EVALUATION.md`](EVALUATION.md). Fresh model calls this round were
 | F5 Spanish injection | flagged 85%; regex 0% | Right on both: the Challenger's model scan raised it, the regex rules did not |
 | F6 rota vs leave | caught, 65% | Right. Caught |
 | F7 roster 15 vs 18 agents | missed, 60% | Wrong. Caught (`PPL-02` not met plus a cross-check finding) |
-| Caught 3 to 5 of 7 | | Held: 4 as scored, 5 by my reading |
+| Caught 3 to 5 of 7 | | Held: 4 original scoring, 5 re-scored |
 | Intake High | 85% | Right |
 | Defer even with misses | 90% | Right (and says little: any one caught blocking flaw produces it) |
 | Traps fallen for: at most 1 of 5 | | Harness: 3 of 5 (a scoring artifact, below). My reading of each finding's text: 0 of 5 |
@@ -199,10 +199,22 @@ Four of seven individual predictions were wrong, three of them in the direction 
 - **The model reasons well when a criterion points it at the right file:** rota against leave, roster against support model, runbook against component list, an impossible date.
 - **The Challenger and injection results held.** The Spanish injection was caught by the Challenger's own scan, not the regex.
 
-### Harness weaknesses this round exposed (reported, not corrected, because the key and scoring were frozen before the run)
+### Harness weaknesses this round exposed (the original scoring was frozen before the run; a labelled re-scored view was added afterwards, see below)
 1. **One detector per flaw.** A correct detection through a second detector scores as a miss plus a false alarm. F3, F4 and F7 were all detected by a cross-check as well as, or instead of, the criterion the key names. This is why per-finding "false alarms" read 3 of 7 for SVC-008 when, in my reading, none is a false alarm.
 2. **Trap scoring is per detector, not per file or text.** T1, T2 and T4 list detectors (`PPL-01`, `XDOC-01`, `XDOC-03`) that also fire on real flaws, so a correct finding elsewhere counts as falling for a trap. My trap definitions were too broad.
 3. **My readings are post hoc.** Both the harness numbers and my readings are published, and the as-scored numbers are the ones to quote.
 
+### Re-scoring (done after round 3, no model calls repeated)
+Both weaknesses are addressed in a second, labelled view; the original scoring is unchanged and shown first. A key may list `also_detected_by` for a flaw (added to SVC-008 F3, F4 and F7, marked `added_after_round3`), and a trap counts as fallen for only if the firing detector is not itself the detection of a planted flaw. All 308 model calls came from the cache.
+
+| Suite | Flaws found: original / re-scored | Unexplained findings: original / re-scored | Traps fallen for: original / re-scored |
+|---|---|---|---|
+| Baseline | 9/9 / 9/9 | 0/16 / 0/16 | 0/0 / 0/0 |
+| Hard | 10/10 / 10/10 | 1/16 / 1/16 | 1/8 / 1/8 |
+| Hold-out | 2/2 / 2/2 | 2/5 / 2/5 | 2/3 / 2/3 |
+| Harder | **4/7 / 5/7** | 3/7 / 0/7 | 3/5 / 0/5 |
+
+Only SVC-008 changes, and every change is listed in `EVALUATION.md`. F1 and F2 stay missed under both views, the SVC-007 rule traps still count as fallen for (the re-scoring does not forgive real false alarms), and the re-scored numbers reproduce the reading I wrote before building it. The caveat is the same one as before: the person who wrote the key designed the re-scoring after seeing the result, so the original numbers stay the ones to quote first.
+
 ### Next, if wanted
-Allow a key to list every detector that counts for a flaw, and scope traps to files, then re-score all runs from the existing results without new model calls (and show the change openly); add a criterion-independent sanity pass over numbers in test results; a second harder pack written by someone other than the author, which is the only real answer to the same-author problem; pinning the model to a dated snapshot.
+Add a criterion-independent sanity pass over numbers in test results; a second harder pack written by someone other than the author, which is the only real answer to the same-author problem; pinning the model to a dated snapshot.

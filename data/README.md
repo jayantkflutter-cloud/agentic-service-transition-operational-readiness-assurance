@@ -41,6 +41,8 @@ SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard
 
 A key may also list `acceptable` findings: defensible extras that are counted separately from false alarms. In the hard-suite keys these were added by the author after round 1 and are labelled `added_after_round1`.
 
+A flaw may also list `also_detected_by`: extra detectors that count as finding it in the **re-scored** view only (added to SVC-008 after round 3 and labelled `added_after_round3`; the original one-detector scoring is unchanged).
+
 A **trap** looks like a flaw but is not, so a finding on it is a false alarm. Traps have a `layer`: `model` traps test the reviewers' judgement (SVC-005: equivalent wording, a named person with "Team" in their title, dates equal to the last change, a "none" vendor row, an extra CI, a team as alert owner); `rule` traps test the deterministic code checks (SVC-006: a legitimate "TBD", a superseded-version date). The rule traps are expected to fool the tool, because the rules read patterns, not meaning.
 
 ## Rules
