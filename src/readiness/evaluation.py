@@ -434,7 +434,7 @@ def render_report(res: dict) -> str:
         L += [f"Live run on {res['as_of']}. Challenger model checks: "
               f"{'on' if res['challenger_model_checks'] else 'off (code checks only)'}. Prompt versions: "
               f"agents `{agents.PROMPT_VERSION}`, challenger `{challenger.PROMPT_VERSION}`.", ""]
-    SUITE_TITLES = {"baseline": "Baseline suite", "hard": "Hard suite", "holdout": "Hold-out suite"}
+    SUITE_TITLES = {"baseline": "Baseline suite", "hard": "Hard suite", "holdout": "Hold-out suite", "harder": "Harder suite"}
     for name, su in res["suites"].items():
         L += [f"## {SUITE_TITLES.get(name, name.title())}: reviewer catch, miss and false-alarm rates per flaw type", "",
               f"Packs: {', '.join(su['packs'])}.", "",
