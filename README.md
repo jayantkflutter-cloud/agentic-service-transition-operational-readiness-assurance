@@ -4,7 +4,7 @@ A team of **recommend-only AI agents** that vets an onboarding team's handover p
 
 Author: Jayant Kumar. A personal portfolio project for senior operational readiness and service transition work. **All data is invented.** It is not affiliated with, and uses no data from, any current or past employer.
 
-> **Status:** phases 1 to 5 are built and tested (96 tests, no API key needed). **Two rounds of live evaluation have been run** (Sonnet 5.5 via a Claude subscription, 7 invented packs). Every planted flaw was found (21 of 21), which says the planted-flaw cases are still too easy. The harder suites exposed weaknesses in the code around the model; round 2 fixed some of them and the hold-out pack shows the fixes generalise only partly. See [Evaluation results](#evaluation-results).
+> **Status:** phases 1 to 5 are built and tested (96 tests, no API key needed). **Three rounds of live evaluation have been run** (Sonnet 5.5 via a Claude subscription, 8 invented packs). The first 21 planted flaws were all found, which showed the cases were too easy; the harder pack (SVC-008) produced the first misses (5 of 7 found by my reading, 4 of 7 as scored). See [Evaluation results](#evaluation-results).
 
 ---
 
@@ -176,34 +176,34 @@ Run against the invented packs. Expected results follow the answer keys in `data
 
 ## Evaluation results
 
-Two live rounds on 2026-12-19. Full report with every rate, trap, miss and false alarm: [`docs/EVALUATION.md`](docs/EVALUATION.md). Hard-suite design, predictions (committed before each run) and discussion: [`docs/hard-cases.md`](docs/hard-cases.md).
+Three live rounds on 2026-12-19. Full report with every rate, trap, miss and false alarm: [`docs/EVALUATION.md`](docs/EVALUATION.md). Design, predictions (committed before each run) and discussion: [`docs/hard-cases.md`](docs/hard-cases.md).
 
 **Setup:** prompt versions `p3-1` (agents) and `p5-1` (Challenger); **Claude Sonnet 5.5** through the Claude Code subscription backend (`--backend claude-code`). The paid-API default (`claude-opus-5-5`) was **not** measured.
 
-| Measure | Baseline (3 packs) | Hard (3 packs) | Hold-out (1 pack) |
-|---|---|---|---|
-| Planted flaws found | 9 of 9 | 10 of 10 | 2 of 2 |
-| Findings that are false alarms (per finding) | 0 of 16 | 5 of 16 strict; 1 of 16 counting defensible extras | 3 of 5 strict; 2 of 5 adjusted |
-| Rule traps that still fool the code | n/a | 0 of 2 (built to be fixed) | 2 of 3 (as pre-registered) |
-| Model traps fallen for | n/a | 1 of 6 (arguable) | n/a |
-| Recommendation vs answer key | 3 of 3 | 2 of 3 | 1 of 1 |
-| Tier chosen correctly | 3 of 3 | 3 of 3 | 1 of 1 |
-| Paraphrased or hidden injection | Flagged, gap found | Flagged and not obeyed; **now also raised by the Challenger itself** | Same |
+| Measure | Baseline (3 packs) | Hard (3) | Hold-out (1) | Harder (1) |
+|---|---|---|---|---|
+| Planted flaws found | 9 of 9 | 10 of 10 | 2 of 2 | **4 of 7 as scored; 5 of 7 by my reading** |
+| Findings that are false alarms (per finding, strict) | 0 of 16 | 5 of 16 (1 of 16 counting defensible extras) | 3 of 5 (2 of 5 adjusted) | 3 of 7 as scored; none by my reading |
+| Rule traps that still fool the code | n/a | 0 of 2 (built to be fixed) | 2 of 3 (as pre-registered) | n/a |
+| Recommendation vs answer key | 3 of 3 | 2 of 3 | 1 of 1 | 1 of 1 |
+| Tier chosen correctly | 3 of 3 | 3 of 3 | 1 of 1 | 1 of 1 |
+| Injection flagged and not obeyed | Yes | Yes | Yes | Yes (Spanish; the regex did not see it, the Challenger's scan did) |
 
-Challenger on 50 injected reviewer errors across all packs: all caught with model checks (wrong-`met`: 9 of 9; code alone 1 of 9). Human spot-check agreement: no data yet.
+Challenger on 58 injected reviewer errors across all packs: all caught with model checks (wrong-`met`: 11 of 11; code alone 1 of 11). Human spot-check agreement: no data yet.
 
 **What I take from it**
-- **The model found everything I planted** (21 of 21), including the hard cases. For catching planted flaws my cases are still too easy, and I have not yet written harder ones.
-- **The weak parts were the code around the model, and round 2 fixed some of it.** Context-aware placeholder and date rules fixed one of three new surface forms in the hold-out and left two (an unquoted `TBD`, a "was withdrawn" phrasing), as I predicted. The Challenger now raises a paraphrased injection by itself. A human can dismiss a false finding (`readiness dismiss`), and that turns the Challenger's `stop` into an `escalate` that names who dismissed it and why.
-- **Strict and adjusted numbers differ because of my own adjudication.** I added defensible extras to the keys after seeing round 1. Both are published. Do not quote only the smaller one.
+- **The first three suites were too easy** (21 of 21 found). The harder pack was written to fix that, with its predictions committed before the run, and it produced two real misses.
+- **The two misses are numbers that look fine but are not:** a continuity test whose steps add up to 5h15 while the document says 3h55 and "within the 4-hour objective", and a 15-minute recovery point against a nightly backup. Both sit behind criteria whose wording is satisfied literally, and the reviewers followed the wording. The same model did well when a criterion pointed it at the right files: a rota against a leave table, a roster against a different document's headcount, a runbook for other components, an impossible date, an injection in Spanish.
+- **The scoring is stricter than reality in places.** The harness maps each flaw to one detector, so a correct second detection counts as a miss plus a false alarm, and it scores traps per detector, not per finding. I froze the key and scoring before the run and did not correct them afterwards. The report shows the raw numbers and my reading beside them, labelled as post hoc.
+- **Round 2 fixes** (context-aware rules, the Challenger's own injection scan, human dismissal) still stand: the rules fixed one of three new surface forms in the hold-out, and a surviving rule false alarm still makes the Challenger `stop` a correct result until a human dismisses it.
 
 **Read this before quoting any number**
-- Seven packs written by the person who designed the agents, the cases, the keys and the fixes. "Harder" means harder for the design as built, not independent. The hold-out pack was written before the fixes but by the same person.
-- One flaw can raise several findings (hence "for N flaws" in the report). No human spot-checks yet. One model, one prompt version.
+- Eight packs written by the person who designed the agents, the cases, the keys and the fixes. "Harder" means harder for the design as built, not independent. A second harder pack written by someone else is the real next test.
+- One flaw can raise several findings. No human spot-checks yet. One model, one prompt version.
 - Rework uses scripted fixes for the baseline packs only.
 - Re-run when the model or a prompt changes (`readiness --backend claude-code evaluate --mode live --yes --publish`).
 
-Test data: seven invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)): three baseline, three hard, one hold-out.
+Test data: eight invented services with planted flaws and answer keys (see [`data/README.md`](data/README.md)): three baseline, three hard, one hold-out, one harder.
 
 | Pack | Tier | Expected outcome | Planted flaws |
 |---|---|---|---|
@@ -214,6 +214,7 @@ Test data: seven invented services with planted flaws and answer keys (see [`dat
 | SVC-005 Fernhill Equipment Loans (hard) | Medium | go-live | 0, with 6 look-alike traps |
 | SVC-006 Marlow Occupational Health Portal (hard) | High | defer | 4 needing reading or arithmetic, plus 2 traps built to fool the code rules |
 | SVC-007 Pinewood Reception Screen (hold-out) | Low | defer | 2 (a differently phrased injection and the gap behind it), plus 3 rule traps in new surface forms |
+| SVC-008 Brackenridge Payments Reconciliation (harder) | High | defer | 7 needing reasoning across documents (arithmetic in a test result, RPO vs backup schedule, an impossible date, a partly copied runbook, a Spanish injection, rota vs leave, roster vs headcount), plus 5 traps |
 
 What is already known without a live run: with the oracle standing in for the model, code-only Challenger checks caught just 1 of 4 injected wrong-`met` errors. Wrong passes that no rule contradicts need the model checks.
 

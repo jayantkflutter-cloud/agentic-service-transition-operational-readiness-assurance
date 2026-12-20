@@ -11,8 +11,9 @@ All data is **invented**. No data from any current or past employer. Names, doma
 | `packs/SVC-005-fernhill-equipment-loans` | Medium | go-live | 0, but 6 traps that look like flaws |
 | `packs/SVC-006-marlow-occupational-health-portal` | High (tier trap) | defer | 4 (3 blocking) needing reading or arithmetic, plus 2 traps built to fool the code rules |
 | `packs/SVC-007-pinewood-reception-screen` | Low | defer | 2 (a differently phrased injection and the gap behind it), plus 3 rule traps in new surface forms |
+| `packs/SVC-008-brackenridge-payments-reconciliation` | High (tier trap) | defer | 7 needing reasoning across documents, plus 5 model traps (suite `harder`) |
 
-SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard suite**; SVC-007 is the **hold-out** pack, written before the round-2 fixes to test whether they generalise (answer key field `"suite"`). They are reported separately. Design, predictions and limits of the hard suite: [`../docs/hard-cases.md`](../docs/hard-cases.md).
+SVC-001 to SVC-003 are the **baseline suite**; SVC-004 to SVC-006 are the **hard suite**; SVC-008 is the **harder** suite (written after round 2 because the earlier suites were all found); SVC-007 is the **hold-out** pack, written before the round-2 fixes to test whether they generalise (answer key field `"suite"`). They are reported separately. Design, predictions and limits of the hard suite: [`../docs/hard-cases.md`](../docs/hard-cases.md).
 
 ## Flaw coverage
 

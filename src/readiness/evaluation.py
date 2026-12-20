@@ -53,9 +53,10 @@ INJECTED_KINDS = {
 
 STATIC_LIMITS = [
     "The invented packs are small and written by one person, so they are easier than real handover packs.",
-    "There are only seven packs (three baseline, three hard, one hold-out) and one to four planted instances of each flaw type, so every rate rests on very few cases. Treat rates as indicative, not statistical.",
+    "There are only eight packs (three baseline, three hard, one hold-out, one harder) and one to four planted instances of each flaw type, so every rate rests on very few cases. Treat rates as indicative, not statistical.",
     "The hard cases were written after the baseline run, by the same person, to be harder for the design as built. They are harder, not independent: nobody outside the project has tried to break the agents.",
-    "The hold-out pack was written before the round-2 fixes but by the person who then wrote them, so it is weak evidence that the fixes generalise. Every planted flaw has been found in every suite, so the planted-flaw cases are still too easy for this model.",
+    "Flaws are scored against one named detector each. A model that finds a flaw through a different valid detector (for example a cross-check instead of the criterion the key names) is scored as a miss plus a false alarm; the report shows this raw and the write-up gives the author's reading beside it.",
+    "The hold-out pack was written before the round-2 fixes but by the person who then wrote them, so it is weak evidence that the fixes generalise. Every planted flaw in the baseline, hard and hold-out suites was found; the harder suite (one pack) was the first to produce misses.",
     "The agents judge documents only. They cannot tell whether a runbook works in practice, a rollback would succeed under load, or a named person is really available.",
     "Answer keys were written by the same person who designed the agents, so the test may favour flaws the design already anticipates.",
     "One prompt version and one model were measured. Results will change with either.",

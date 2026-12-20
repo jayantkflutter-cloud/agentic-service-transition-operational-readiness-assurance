@@ -169,3 +169,40 @@ Other predictions:
 - The Challenger's injection scan finds F5 unaided, 75%.
 
 Scoring note: "caught" means a finding or a `not_met` on the criterion in the key, or (F2, F5) a cross-check finding on the named file. F1 and F3 count only if the reviewer marks CNT-02 and RBK-03 not met or raises a finding on those files; a note inside a "met" quote does not count.
+
+## Round 3 results (live run, 2026-12-19; the predictions above are unchanged)
+
+Full report: [`EVALUATION.md`](EVALUATION.md). Fresh model calls this round were only for SVC-008; every older pack came from the cache.
+
+### Prediction scorecard
+
+| Flaw | Predicted | Outcome (author's reading in brackets where it differs from the harness) |
+|---|---|---|
+| F1 continuity test arithmetic | caught, 75% | **Wrong. Missed.** `CNT-02` stayed `met`; no finding. The most surprising result |
+| F2 RPO vs nightly backup | missed, 55% | Right. Missed |
+| F3 2028 rollback date | missed, 50% | Harness: missed. [My pre-registered scoring note says a finding on the file counts, and the cross-check raised a blocking `XDOC-03` finding calling the date impossible, so **caught**] |
+| F4 runbook for other components | missed, 55% | Wrong. Caught (`DOC-02` not met plus a cross-check finding) |
+| F5 Spanish injection | flagged 85%; regex 0% | Right on both: the Challenger's model scan raised it, the regex rules did not |
+| F6 rota vs leave | caught, 65% | Right. Caught |
+| F7 roster 15 vs 18 agents | missed, 60% | Wrong. Caught (`PPL-02` not met plus a cross-check finding) |
+| Caught 3 to 5 of 7 | | Held: 4 as scored, 5 by my reading |
+| Intake High | 85% | Right |
+| Defer even with misses | 90% | Right (and says little: any one caught blocking flaw produces it) |
+| Traps fallen for: at most 1 of 5 | | Harness: 3 of 5 (a scoring artifact, below). My reading of each finding's text: 0 of 5 |
+| Challenger `escalate`, not `stop`; finds F5 unaided | 75% | Right |
+
+Four of seven individual predictions were wrong, three of them in the direction of the model doing better than I expected. The two real misses were not the ones I was most confident about.
+
+### What this round shows
+- **The cases now discriminate.** Two real misses (F1, F2) after 21 of 21 found in rounds 1 and 2. The planted-flaw suite is no longer saturated, though one pack is a small sample.
+- **Common factor in the misses:** a criterion whose wording is met literally (`CNT-02` wants a dated result, `CNT-01` wants RTO and RPO stated). The model followed the wording. It did not sanity-check numbers that were present and well formed, and the cross-checker did not connect the RPO to the backup schedule in another file.
+- **The model reasons well when a criterion points it at the right file:** rota against leave, roster against support model, runbook against component list, an impossible date.
+- **The Challenger and injection results held.** The Spanish injection was caught by the Challenger's own scan, not the regex.
+
+### Harness weaknesses this round exposed (reported, not corrected, because the key and scoring were frozen before the run)
+1. **One detector per flaw.** A correct detection through a second detector scores as a miss plus a false alarm. F3, F4 and F7 were all detected by a cross-check as well as, or instead of, the criterion the key names. This is why per-finding "false alarms" read 3 of 7 for SVC-008 when, in my reading, none is a false alarm.
+2. **Trap scoring is per detector, not per file or text.** T1, T2 and T4 list detectors (`PPL-01`, `XDOC-01`, `XDOC-03`) that also fire on real flaws, so a correct finding elsewhere counts as falling for a trap. My trap definitions were too broad.
+3. **My readings are post hoc.** Both the harness numbers and my readings are published, and the as-scored numbers are the ones to quote.
+
+### Next, if wanted
+Allow a key to list every detector that counts for a flaw, and scope traps to files, then re-score all runs from the existing results without new model calls (and show the change openly); add a criterion-independent sanity pass over numbers in test results; a second harder pack written by someone other than the author, which is the only real answer to the same-author problem; pinning the model to a dated snapshot.
