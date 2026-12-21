@@ -99,7 +99,7 @@ def _cmd_run_submission(a: argparse.Namespace) -> int:
     d = s["decision"]
     print(f"Recommendation (computed by rules): {d['recommendation']}  [{d['overall']}]")
     print(f"Challenger: {s['report']['outcome'].upper()}   findings: {len(s['state']['findings'])}   "
-          f"model calls (review): {s['calls']['review_calls']}")
+          f"model calls: {s['calls']['total']} ({s['calls']['cached']} answered from the cache)")
     print(f"Result to post (not yet scored): {Path(a.out) / 'RESULT.md'}")
     return 0
 

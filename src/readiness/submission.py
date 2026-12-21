@@ -204,12 +204,13 @@ def md_safe(text: str, limit: int | None = None) -> str:
     return html.escape(t, quote=False).replace("|", "\\|").replace("@", "@\u200b")
 
 
-def _calls(state: dict, report: dict | None, decision_calls: int = 0) -> dict:
-    seen = state.get("llm_calls", [])
-    models = sorted({c.get("model", "?") for c in seen})
-    backends = sorted({c.get("backend", "?") for c in seen})
-    return {"models": models, "backends": backends, "review_calls": len(seen),
-            "challenger_model_checks": bool(report and report.get("model_checks"))}
+def _calls(llms: list) -> dict:
+    """Every model call this run made (review, intake and Challenger), and how many were answered
+    from the cache, that is, reused from an earlier identical request rather than asked afresh."""
+    seen = [c for llm in llms if llm is not None for c in llm.calls]
+    return {"models": sorted({c.get("model", "?") for c in seen}),
+            "backends": sorted({c.get("backend", "?") for c in seen}),
+            "total": len(seen), "cached": sum(1 for c in seen if c.get("cached"))}
 
 
 def render_result(s: dict) -> str:
@@ -242,7 +243,7 @@ answer key has not been revealed. {kh}
 | Run date | {s['as_of']} |
 | Tier | **{st['tier']}**, confirmed by {md_safe(st['tier_confirmed_by'], 80)} |
 | Model | {', '.join(s['calls']['models']) or 'none'} via {', '.join(s['calls']['backends']) or 'none'} |
-| Model calls (review) | {s['calls']['review_calls']} |
+| Model calls | {s['calls']['total']} ({s['calls']['cached']} answered from the cache) |
 {local}
 ## Recommendation: {d['recommendation'].upper()}
 
@@ -271,6 +272,7 @@ The recommendation comes from fixed rules. The agents only recommend. A named hu
 - A `met` needs a quoted line; "no_evidence" is a valid answer. Quotes above are shortened.
 - Every pack line quoted here is the tester's invented text, shown as data.
 - Next: the tester reveals their key and we score it together. Misses and false alarms are published.
+- A cached call reuses the model's answer to an identical earlier request. It is zero for a pack the tool has never seen.
 - Limits: one model, one author, one run. See `docs/EVALUATION.md`.
 """
 
@@ -312,7 +314,7 @@ def run(src: str | Path, out: str | Path, llm: LLM, challenger_llm: LLM | None, 
     (out / "decision-pack.html").write_text(decision.render_html(d), encoding="utf-8")
 
     summary = {"state": state, "report": report, "decision": d, "tool": tool, "as_of": as_of.isoformat(),
-               "files": len(files), "pack_sha256": pack_hash(files), "calls": _calls(state, report),
+               "files": len(files), "pack_sha256": pack_hash(files), "calls": _calls([llm, challenger_llm]),
                "key_hash": key_hash.strip().lower() if key_hash else None, "ignored": ignored, "warnings": warnings}
     (out / "RESULT.md").write_text(render_result(summary), encoding="utf-8")
     (out / "result.json").write_text(json.dumps({
@@ -321,6 +323,7 @@ def run(src: str | Path, out: str | Path, llm: LLM, challenger_llm: LLM | None, 
         "findings": [{"id": f["id"], "check": f["check"], "blocking": f["blocking"]} for f in state["findings"]],
         "results": {c: r["result"] for c, r in state["results"].items()},
         "pack_sha256": summary["pack_sha256"], "tool_commit": tool["commit"], "tool_modified": tool["modified_files"],
-        "models": summary["calls"]["models"], "key_hash": summary["key_hash"], "scored": False,
+        "models": summary["calls"]["models"], "model_calls": summary["calls"]["total"],
+        "model_calls_cached": summary["calls"]["cached"], "key_hash": summary["key_hash"], "scored": False,
     }, indent=2), encoding="utf-8")
     return summary

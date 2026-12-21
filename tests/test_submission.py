@@ -174,7 +174,7 @@ def test_a_whole_run_writes_a_result_that_says_it_is_unscored(tmp_path):
     import json
     r = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert r["scored"] is False and r["key_hash"] == key_hash and r["tool_commit"] == "a" * 40
-    assert s["calls"]["review_calls"] > 0
+    assert s["calls"]["total"] > 0 and r["model_calls"] == s["calls"]["total"] and "answered from the cache" in md
     assert "compliant" not in md.lower() and "certified" not in md.lower()
 
 
