@@ -284,3 +284,112 @@ def test_a_state_made_before_review_dates_existed_still_loads_and_is_never_overd
     assert localrules.overdue(state["local_rules"], date(2099, 1, 1)) == []
     assert challenger.check_local_rules(state, PackReader(PACKS["SVC-002"])) == []
     decision.render_markdown(decision.build(state, PackReader(PACKS["SVC-002"]), AS_OF, None))
+
+
+# ------------------------------------------------------------------ `local-rules status` (nagging the rules owner)
+
+import json as _json                                    # noqa: E402
+
+from readiness import cli                              # noqa: E402
+
+
+def _status(tmp_path, *argv, mutate=None, capsys=None):
+    code = cli.main(["local-rules", "status", str(_rules(tmp_path, mutate)), *argv])
+    out = capsys.readouterr() if capsys else None
+    return code, out
+
+
+def _no_model(monkeypatch):
+    monkeypatch.setattr(cli, "make_llm", lambda *a, **k: pytest.fail("status must not build a model client"))
+
+
+def test_status_rows_classify_by_days_left_with_the_same_boundary_as_the_challenger():
+    rules = [{"id": f"LOC-0{i}", "text": "t", "source": "s", "blocking": True, "approved_by": "a",
+              "approver_role": "r", "approved_date": "2026-01-01", "review_by": rb}
+             for i, rb in enumerate(["2026-12-20", "2026-12-21", "2027-02-18", "2027-02-19", "2026-12-19"], 1)]
+    got = {r["id"]: (r["days_left"], r["status"]) for r in localrules.status_rows(rules, date(2026, 12, 20), 60)}
+    assert got["LOC-01"] == (0, "due_soon")            # due today: not overdue yet, but act now
+    assert got["LOC-02"] == (1, "due_soon")
+    assert got["LOC-03"] == (60, "due_soon")           # the last day inside the warning window
+    assert got["LOC-04"] == (61, "ok")
+    assert got["LOC-05"] == (-1, "overdue")            # the day after the review date
+    snap = {"rules": rules}
+    assert [r["id"] for r in localrules.overdue(snap, date(2026, 12, 20))] == ["LOC-05"]   # agrees with status
+
+
+def test_status_rows_are_sorted_most_urgent_first_and_a_missing_date_goes_last():
+    rules = [{"id": "LOC-01", "text": "t", "source": "s", "blocking": True, "approved_by": "a", "approver_role": "r",
+              "approved_date": "2026-01-01", "review_by": rb} for rb in ("2027-03-01", None, "2026-11-01")]
+    rules[1]["id"], rules[2]["id"] = "LOC-02", "LOC-03"
+    rows = localrules.status_rows(rules, date(2026, 12, 20))
+    assert [r["id"] for r in rows] == ["LOC-03", "LOC-01", "LOC-02"] and rows[-1]["status"] == "no_review_date"
+
+
+def test_status_prints_a_table_and_exits_0_even_when_a_rule_is_overdue(tmp_path, monkeypatch, capsys):
+    _no_model(monkeypatch)
+    code, out = _status(tmp_path, "--as-of", "2027-06-02", capsys=capsys)       # LOC-01 and LOC-02 are a day late
+    assert code == 0
+    assert "OVERDUE" in out.out and "LOC-01" in out.out and "2 overdue" in out.out
+    assert "still applied" in out.out and "Priya Nair" in out.out and "PIR-EXAMPLE-001" in out.out
+
+
+@pytest.mark.parametrize("as_of, fail_on, expected", [
+    ("2026-12-19", "overdue", 0),          # all ok
+    ("2026-12-19", "due-soon", 0),
+    ("2027-05-01", "overdue", 0),          # two due soon, none overdue: not a failure for 'overdue'
+    ("2027-05-01", "due-soon", 1),         # but a failure for 'due-soon'
+    ("2027-06-02", "overdue", 1),          # overdue fails both
+    ("2027-06-02", "due-soon", 1),
+    ("2027-06-02", None, 0),               # no --fail-on: report only
+])
+def test_fail_on_gives_a_scheduler_something_to_alert_on(tmp_path, monkeypatch, capsys, as_of, fail_on, expected):
+    _no_model(monkeypatch)
+    argv = ["--as-of", as_of] + (["--fail-on", fail_on] if fail_on else [])
+    code, _ = _status(tmp_path, *argv, capsys=capsys)
+    assert code == expected
+
+
+def test_warn_days_widens_or_narrows_the_window(tmp_path, monkeypatch, capsys):
+    _no_model(monkeypatch)
+    _, wide = _status(tmp_path, "--as-of", "2027-05-01", "--warn-days", "90", "--json", capsys=capsys)
+    _, narrow = _status(tmp_path, "--as-of", "2027-05-01", "--warn-days", "10", "--json", capsys=capsys)
+    assert _json.loads(wide.out)["counts"]["due_soon"] == 3 and _json.loads(narrow.out)["counts"]["due_soon"] == 0
+
+
+def test_json_output_is_machine_readable_and_complete(tmp_path, monkeypatch, capsys):
+    _no_model(monkeypatch)
+    _, out = _status(tmp_path, "--as-of", "2027-06-02", "--json", capsys=capsys)
+    d = _json.loads(out.out)
+    assert d["as_of"] == "2027-06-02" and d["counts"] == {"overdue": 2, "due_soon": 1, "ok": 0, "no_review_date": 0}   # LOC-03 is 42 days out
+    assert {r["id"] for r in d["rules"]} == {"LOC-01", "LOC-02", "LOC-03"}
+    assert all({"days_left", "status", "review_by", "approved_by", "source"} <= set(r) for r in d["rules"])
+
+
+def test_status_needs_no_pack_but_still_refuses_a_malformed_file(tmp_path, monkeypatch, capsys):
+    _no_model(monkeypatch)
+    code, _ = _status(tmp_path, capsys=capsys)                                   # valid file, no pack: fine
+    assert code == 0
+    code, out = _status(tmp_path, mutate=lambda d: d["rules"][0].update(text="bad <b>markup</b>"), capsys=capsys)
+    assert code == 2 and "refused" in out.err
+    code, out = _status(tmp_path, mutate=lambda d: d["rules"][1].update(id="LOC-01"), capsys=capsys)
+    assert code == 2 and "duplicate" in out.err
+    code, out = _status(tmp_path, "--warn-days", "400", capsys=capsys)
+    assert code == 2 and "between 0 and 366" in out.err
+
+
+def test_status_does_not_check_independence_because_no_pack_is_being_judged(tmp_path, monkeypatch, capsys):
+    _no_model(monkeypatch)
+    code, _ = _status(tmp_path, mutate=lambda d: d["rules"][0].update(approved_by="Elena Voss"), capsys=capsys)
+    assert code == 0                       # independence is checked per pack, when a review loads the file
+
+
+def test_a_review_warns_about_rules_coming_due_but_not_ones_far_off(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "make_llm", lambda *a, **k: FakeLLM(KEYS["SVC-002"]))
+    code = cli.main(["review", str(PACKS["SVC-002"]), "--tier", "Medium", "--local-rules", str(_rules(tmp_path)),
+                     "--as-of", "2027-05-01", "--out", str(tmp_path / "review.json")])
+    err = capsys.readouterr().err
+    assert code == 0 and "LOC-01 is due for review on 2027-06-01" in err and "LOC-02 is due" in err
+    assert "LOC-03" not in err                                                   # 74 days away
+    state = _json.loads((tmp_path / "review.json").read_text(encoding="utf-8"))
+    ev = next(e for e in state["audit"] if e["event"] == "local_rules_applied")
+    assert ev["review_due_soon"] == ["LOC-01", "LOC-02"] and ev["review_overdue"] == []

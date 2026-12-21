@@ -58,6 +58,28 @@ Each rule needs:
 
 A refused file means no review runs and no model call is made. The error lists every problem.
 
+## Keeping rules current
+
+```
+readiness local-rules status my-rules.json
+readiness local-rules status my-rules.json --fail-on overdue
+```
+
+`status` reads the file on its own (no pack, no model, no cost) and lists each rule with its
+review date, the days left and a status: `ok`, `DUE SOON` (within 60 days, change it with
+`--warn-days`) or `OVERDUE`. Add `--json` for a machine-readable version.
+
+Exit codes, for a scheduled job: 0 normally; 2 if the file is refused; and with `--fail-on` set,
+1 when a rule is overdue (`--fail-on overdue`) or overdue or coming due (`--fail-on due-soon`).
+Run it from whatever scheduler you already use (cron, Task Scheduler, a CI schedule) and send a
+non-zero exit to the rules owner as an alert. The window is also checked on every review, which
+warns about rules coming due, and the Challenger escalates any that are overdue.
+
+Suggested routine: name one owner for the file, run `status --fail-on due-soon` weekly, and put
+the annual re-confirmation into a cadence you already have (problem management or the change
+board). Re-confirming is a new approval: update `approved_by`, `approved_date` and `review_by`,
+and keep the file in version control so each change is visible.
+
 ## Where it shows up
 
 The decision pack gets a "Local rules applied" section: each rule, its result, its source,
@@ -72,9 +94,11 @@ labelled with its source, so the approver sees where the rule came from.
 - A badly worded rule produces unreliable judgements. Local rules are judged by the same
   model as the built-in ones, so the same limits apply (see `docs/EVALUATION.md`).
 - Rules are static text. They do not learn from new incidents on their own.
-- A review date only works if someone acts on the escalation. The code cannot make the owner
-  re-confirm a rule, and anyone with write access to the file can move `review_by` forward
-  without a real review (one year at a time). Version history of the file is the audit trail.
+- A review date only works if someone acts on it. `status` can be scheduled to alert the owner,
+  but the code cannot make anyone re-confirm a rule, and anyone with write access to the file
+  can move `review_by` forward without a real review (one year at a time). Version history of
+  the file is the audit trail. `status` also checks only that the file is well formed, not that a
+  rule is still a good one.
 - The live check below ran before review dates existed, so that run's snapshot has none.
 - Each rule costs one more criterion in a reviewer call, so a large rule set makes reviews
   slower. The cap is 20.

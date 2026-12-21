@@ -55,7 +55,7 @@ def rules_hash(rules: list[dict]) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def _problems(data: object, submitted_by: str | None, as_of: date) -> list[str]:
+def _problems(data: object, submitted_by: str | None, as_of: date, check_independence: bool = True) -> list[str]:
     errs: list[str] = []
     if not isinstance(data, dict):
         return ["the file must be a JSON object with 'version', 'organisation' and 'rules'"]
@@ -69,7 +69,7 @@ def _problems(data: object, submitted_by: str | None, as_of: date) -> list[str]:
         return errs + ["'rules' must be a non-empty list"]
     if len(rules) > MAX_RULES:
         errs.append(f"at most {MAX_RULES} rules per file (each one costs model calls); got {len(rules)}")
-    if not submitted_by:
+    if check_independence and not submitted_by:
         errs.append("cannot confirm approver independence: the pack cover names no 'Submitted by'")
     seen: set[str] = set()
     for n, r in enumerate(rules, 1):
@@ -123,7 +123,7 @@ def _problems(data: object, submitted_by: str | None, as_of: date) -> list[str]:
                                 f"{MAX_REVIEW_DAYS} days of it (rules are re-confirmed at least once a year)")
         except ValueError:
             errs.append(f"{where}: review_by must be YYYY-MM-DD")
-        if submitted_by and _norm(r.get("approved_by")) == _norm(submitted_by):
+        if check_independence and submitted_by and _norm(r.get("approved_by")) == _norm(submitted_by):
             errs.append(f"{where}: approved by {r.get('approved_by')!r}, who submitted this pack. "
                         "Rules must be approved by someone independent of the launch")
     return errs
@@ -143,6 +143,44 @@ def load(path: str | Path, submitted_by: str | None, as_of: date) -> dict:
     return {"organisation": data.get("organisation", ""), "file": Path(path).name,
             "file_sha256": hashlib.sha256(raw).hexdigest(),
             "rules": rules, "rules_sha256": rules_hash(rules), "applied_for": submitted_by}
+
+
+DEFAULT_WARN_DAYS = 60
+
+
+def inspect(path: str | Path, as_of: date) -> dict:
+    """Validate a rules file on its own, with no pack: the same checks as `load` except approver
+    independence, which needs a pack's submitter. For `local-rules status`, which judges no pack."""
+    raw = Path(path).read_bytes()
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise LocalRulesError(f"{path}: not valid UTF-8 JSON ({e})") from None
+    errs = _problems(data, None, as_of, check_independence=False)
+    if errs:
+        raise LocalRulesError(f"{path} refused:\n  - " + "\n  - ".join(errs))
+    return {"organisation": data.get("organisation", ""), "file": Path(path).name,
+            "rules": [{**r, "min_tier": r.get("min_tier", "Low")} for r in data["rules"]]}
+
+
+def status_rows(rules: list[dict], as_of: date, warn_days: int = DEFAULT_WARN_DAYS) -> list[dict]:
+    """One row per rule: days left to its review date and a status. Overdue means the review date has
+    passed (the same test the Challenger uses); due_soon means it falls within `warn_days`, today included."""
+    rows = []
+    for r in rules:
+        rb = r.get("review_by")
+        left = (date.fromisoformat(rb) - as_of).days if rb else None
+        state = ("no_review_date" if left is None else "overdue" if left < 0
+                 else "due_soon" if left <= warn_days else "ok")
+        rows.append({"id": r["id"], "text": r["text"], "source": r["source"], "min_tier": r.get("min_tier", "Low"),
+                     "blocking": r["blocking"], "approved_by": r["approved_by"], "approver_role": r["approver_role"],
+                     "approved_date": r["approved_date"], "review_by": rb, "days_left": left, "status": state})
+    return sorted(rows, key=lambda x: (x["days_left"] is None, x["days_left"] if x["days_left"] is not None else 0, x["id"]))
+
+
+def due_soon(snapshot: dict | None, as_of: date, warn_days: int = DEFAULT_WARN_DAYS) -> list[dict]:
+    """Rules in a snapshot that are due for review within `warn_days` but not yet overdue."""
+    return [r for r in status_rows((snapshot or {}).get("rules", []), as_of, warn_days) if r["status"] == "due_soon"]
 
 
 def overdue(snapshot: dict | None, as_of: date) -> list[dict]:

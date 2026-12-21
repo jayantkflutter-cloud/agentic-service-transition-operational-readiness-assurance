@@ -64,6 +64,9 @@ def _cmd_review(a: argparse.Namespace) -> int:
     for r in localrules.overdue(state.get("local_rules"), _today(a.as_of)):
         print(f"warning: local rule {r['id']} is past its review date ({r['review_by']}). It is still applied; "
               "its owner should re-confirm or retire it.", file=sys.stderr)
+    for r in localrules.due_soon(state.get("local_rules"), _today(a.as_of)):
+        print(f"warning: local rule {r['id']} is due for review on {r['review_by']} "
+              f"({r['days_left']} days, within {localrules.DEFAULT_WARN_DAYS} days).", file=sys.stderr)
     _summary(state)
     print(f"State saved to {out}")
     return 0
@@ -106,6 +109,37 @@ def _cmd_run_submission(a: argparse.Namespace) -> int:
           f"model calls: {s['calls']['total']} ({s['calls']['cached']} answered from the cache)")
     print(f"Result to post (not yet scored): {Path(a.out) / 'RESULT.md'}")
     return 0
+
+
+def _cmd_local_rules_status(a: argparse.Namespace) -> int:
+    """Which local rules are due for re-confirmation. No pack, no model, no cost. Exit 0 normally; with
+    --fail-on, exit 1 when something needs attention, so a scheduled job can alert the rules owner."""
+    if not 0 <= a.warn_days <= localrules.MAX_REVIEW_DAYS:
+        print(f"--warn-days must be between 0 and {localrules.MAX_REVIEW_DAYS}", file=sys.stderr)
+        return 2
+    as_of = _today(a.as_of)
+    try:
+        info = localrules.inspect(a.file, as_of)
+    except localrules.LocalRulesError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    rows = localrules.status_rows(info["rules"], as_of, a.warn_days)
+    counts = {k: sum(1 for r in rows if r["status"] == k) for k in ("overdue", "due_soon", "ok", "no_review_date")}
+    if a.json:
+        print(json.dumps({"organisation": info["organisation"], "file": info["file"], "as_of": as_of.isoformat(),
+                          "warn_days": a.warn_days, "counts": counts, "rules": rows}, indent=2))
+    else:
+        print(f"Local rules: {info['organisation'] or '(no organisation named)'}, file {info['file']}, as of {as_of}")
+        print(f"{'ID':<8}{'Review by':<12}{'Days left':>9}  {'Status':<9} Approved by (role), date, source")
+        for r in rows:
+            left = "-" if r["days_left"] is None else str(r["days_left"])
+            label = {"ok": "ok", "due_soon": "DUE SOON", "overdue": "OVERDUE", "no_review_date": "no date"}[r["status"]]
+            print(f"{r['id']:<8}{r['review_by'] or '-':<12}{left:>9}  {label:<9} {r['approved_by']} ({r['approver_role']}), "
+                  f"{r['approved_date']}, {r['source']}")
+        print(f"{counts['overdue']} overdue, {counts['due_soon']} due within {a.warn_days} days, {counts['ok']} ok. "
+              "An overdue rule is still applied to reviews; its owner should re-confirm or retire it.")
+    bad = counts["overdue"] or (a.fail_on == "due-soon" and counts["due_soon"])
+    return 1 if a.fail_on and bad else 0
 
 
 def _cmd_rework(a: argparse.Namespace) -> int:
@@ -341,6 +375,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--as-of")
     s.add_argument("--yes", action="store_true", help="really run: this makes model calls that cost subscription use or money")
     s.set_defaults(fn=_cmd_run_submission)
+
+    s = sub.add_parser("local-rules", help="tools for your organisation's local rules file")
+    lr = s.add_subparsers(required=True)
+    t = lr.add_parser("status", help="which local rules are due for re-confirmation (no pack, no model, no cost)")
+    t.add_argument("file", help="the local rules JSON file")
+    t.add_argument("--as-of", help="date to check against, YYYY-MM-DD (default today)")
+    t.add_argument("--warn-days", type=int, default=localrules.DEFAULT_WARN_DAYS,
+                   help=f"call a rule 'due soon' this many days before its review date (default {localrules.DEFAULT_WARN_DAYS})")
+    t.add_argument("--fail-on", choices=("overdue", "due-soon"),
+                   help="exit 1 when a rule is overdue (or, with due-soon, also coming due), for scheduled jobs")
+    t.add_argument("--json", action="store_true", help="machine-readable output")
+    t.set_defaults(fn=_cmd_local_rules_status)
 
     s = sub.add_parser("rework", help="re-review changed items after the onboarding team resubmits")
     s.add_argument("pack")

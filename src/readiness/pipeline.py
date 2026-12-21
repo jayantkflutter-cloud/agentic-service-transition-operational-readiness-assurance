@@ -90,7 +90,8 @@ def run_review(pack_path: str | Path, tier: str, llm: LLM, as_of: date,
     if snapshot:
         _event(state, "local_rules_applied", file=snapshot["file"], rules=len(snapshot["rules"]),
                file_sha256=snapshot["file_sha256"], rules_sha256=snapshot["rules_sha256"],
-               review_overdue=[r["id"] for r in localrules.overdue(snapshot, as_of)])
+               review_overdue=[r["id"] for r in localrules.overdue(snapshot, as_of)],
+               review_due_soon=[r["id"] for r in localrules.due_soon(snapshot, as_of)])
     local = local_of(state)
 
     for area, crits in required_by_area(tier, local).items():
