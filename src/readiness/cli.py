@@ -9,7 +9,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import agents, assurance, challenger, decision, evaluation, pipeline
+from . import agents, assurance, challenger, decision, evaluation, localrules, pipeline
 from .criteria import TIERS
 from .llm import make_llm
 from .pack import PackReader
@@ -54,7 +54,12 @@ def _cmd_review(a: argparse.Namespace) -> int:
         rec = agents.intake(pack, llm)
         tier, by = rec["tier"], "human (--accept-recommended-tier)"
         print(f"Intake recommends tier {tier}: {rec['rationale']}", file=sys.stderr)
-    state = pipeline.run_review(a.pack, tier, llm, _today(a.as_of), by, rec)
+    try:
+        state = pipeline.run_review(a.pack, tier, llm, _today(a.as_of), by, rec,
+                                    local_rules=a.local_rules)
+    except localrules.LocalRulesError as e:
+        print(f"Local rules refused, nothing was reviewed.\n{e}", file=sys.stderr)
+        return 2
     out = pipeline.save_state(state, a.out or Path("runs") / state["service_id"] / "review.json")
     _summary(state)
     print(f"State saved to {out}")
@@ -276,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--accept-recommended-tier", action="store_true")
     s.add_argument("--as-of", help="review date, YYYY-MM-DD (default today)")
     s.add_argument("--out")
+    s.add_argument("--local-rules", help="JSON file of your organisation's own approved rules (see docs/local-rules.md)")
     s.set_defaults(fn=_cmd_review)
 
     s = sub.add_parser("rework", help="re-review changed items after the onboarding team resubmits")

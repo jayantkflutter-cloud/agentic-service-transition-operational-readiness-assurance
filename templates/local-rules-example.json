@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "organisation": "Example Org (invented)",
+  "rules": [
+    {
+      "id": "LOC-01",
+      "text": "The rollback has been tested on a copy of real production data, and the test result says so. A written description of the rollback is not enough.",
+      "evidence": "Rollback test result naming the data set used and the outcome",
+      "area": "continuity_rollback",
+      "min_tier": "Medium",
+      "blocking": true,
+      "source": "PIR-EXAMPLE-001",
+      "approved_by": "Priya Nair",
+      "approver_role": "Problem Manager",
+      "approved_date": "2026-06-01"
+    },
+    {
+      "id": "LOC-02",
+      "text": "A named database administrator is on call for the first weekend after go-live, and the rota shows it.",
+      "evidence": "On-call rota or hypercare plan naming the person for the first weekend",
+      "area": "people",
+      "min_tier": "High",
+      "blocking": true,
+      "source": "PIR-EXAMPLE-002",
+      "approved_by": "Priya Nair",
+      "approver_role": "Problem Manager",
+      "approved_date": "2026-06-01"
+    },
+    {
+      "id": "LOC-03",
+      "text": "Every external supplier the service depends on has a named contact and an out-of-hours route in the escalation matrix.",
+      "evidence": "Escalation matrix rows for each supplier",
+      "area": "monitoring_escalation",
+      "min_tier": "Medium",
+      "blocking": false,
+      "source": "PIR-EXAMPLE-003",
+      "approved_by": "Marcus Oyelaran",
+      "approver_role": "Change Authority chair",
+      "approved_date": "2026-07-14"
+    }
+  ]
+}

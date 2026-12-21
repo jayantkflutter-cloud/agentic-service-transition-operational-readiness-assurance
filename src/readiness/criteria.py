@@ -43,10 +43,13 @@ class Criterion:
     evidence: str
     min_tier: str
     blocking: bool  # default severity if failed; a human can change it
+    area_key: str = ""   # set only for local rules, which name their area; built-ins use the id prefix
+    source: str = ""     # local rules only: the incident or review the rule came from
+    local: bool = False
 
     @property
     def area(self) -> str:
-        return AREA_OF_PREFIX[self.id.split("-")[0]]
+        return self.area_key or AREA_OF_PREFIX[self.id.split("-")[0]]
 
 
 def _c(id_, text, evidence, min_tier, blocking):
@@ -96,14 +99,21 @@ def tier_rank(tier: str) -> int:
     return TIERS.index(tier)
 
 
-def required_for(tier: str) -> list[Criterion]:
-    """The criteria a pack at this tier must satisfy. Decided in code, never by a model."""
+def required_for(tier: str, local: tuple[Criterion, ...] = ()) -> list[Criterion]:
+    """The criteria a pack at this tier must satisfy. Decided in code, never by a model.
+
+    `local` are an organisation's approved extra rules (see localrules.py). They only add to
+    the built-in set; nothing passed here can remove or relax a built-in criterion."""
     rank = tier_rank(tier)
-    return [c for c in CRITERIA if tier_rank(c.min_tier) <= rank]
+    return [c for c in (*CRITERIA, *local) if tier_rank(c.min_tier) <= rank]
 
 
-def required_by_area(tier: str) -> dict[str, list[Criterion]]:
+def criterion_by_id(cid: str, local: tuple[Criterion, ...] = ()) -> Criterion:
+    return CRITERIA_BY_ID[cid] if cid in CRITERIA_BY_ID else next(c for c in local if c.id == cid)
+
+
+def required_by_area(tier: str, local: tuple[Criterion, ...] = ()) -> dict[str, list[Criterion]]:
     out: dict[str, list[Criterion]] = {}
-    for c in required_for(tier):
+    for c in required_for(tier, local):
         out.setdefault(c.area, []).append(c)
     return out

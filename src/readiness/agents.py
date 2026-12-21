@@ -282,8 +282,8 @@ def draft_findings(items: list[dict], pack: PackReader, llm: LLM, as_of: date) -
     out = []
     for i in items:
         d = drafts.get(i["ref"], {})
-        blocking = (CRITERIA_BY_ID[i["id"]].blocking if i["kind"] == "criterion"
-                    else i["blocking"])
+        # blocking comes from code: the criteria table (built-in or an approved local rule), never the model
+        blocking = i["blocking"] if "blocking" in i else CRITERIA_BY_ID[i["id"]].blocking
         out.append({
             "ref": i["ref"], "kind": i["kind"], "check": i["id"],
             "title": d.get("title") or i["description"],
@@ -292,5 +292,6 @@ def draft_findings(items: list[dict], pack: PackReader, llm: LLM, as_of: date) -
             "blocking": bool(blocking), "due_date": due.isoformat(),
             "opened_date": as_of.isoformat(), "status": "open",
             "evidence": i["quotes"], "drafted_by_agent": True, "sent": False,
+            **({"local_rule_source": i["local_source"]} if i.get("local_source") else {}),
         })
     return out

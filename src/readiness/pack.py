@@ -69,6 +69,7 @@ class PackReader:
         return {
             "service_id": self._submission_field("Service ID"),
             "service_name": self._submission_field("Service name"),
+            "submitted_by": self._submission_field("Submitted by"),
             "last_change_date": self._submission_field("Last change date"),
             "decision_date": self._submission_field("Requested go-live decision date"),
             "go_live_date": self._submission_field("Planned go-live date"),

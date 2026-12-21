@@ -17,7 +17,9 @@ import random
 import re
 
 from . import assurance, rules
-from .criteria import AREA_NAMES, CRITERIA_BY_ID, required_by_area, required_for
+from . import localrules
+from .criteria import AREA_NAMES, required_by_area, required_for
+from .localrules import local_of
 from .llm import LLM
 from .pack import PackReader
 
@@ -60,7 +62,7 @@ def _lookup(table: dict[str, list[str]], file: str) -> list[str]:
 # ----------------------------------------------------------- deterministic checks
 
 def check_completeness(state: dict) -> list[dict]:
-    required = {c.id for c in required_for(state["tier"])}
+    required = {c.id for c in required_for(state["tier"], local_of(state))}
     got = set(state["results"])
     out = [_issue("missing_required_result", STOP, f"{c} is required at tier {state['tier']} but has no result", c)
            for c in sorted(required - got)]
@@ -163,9 +165,34 @@ def check_arithmetic(state: dict) -> list[dict]:
     return out
 
 
+def check_local_rules(state: dict, pack: PackReader) -> list[dict]:
+    """Re-check, in code, that the local rules in this review are the approved ones and stayed
+    that way: snapshot unchanged since it was frozen, still LOC-only (so nothing built-in was
+    replaced), still approved by someone other than the submitter, and not approved after the review."""
+    snap = state.get("local_rules")
+    if not snap:
+        return []
+    out = []
+    if localrules.rules_hash(snap["rules"]) != snap.get("rules_sha256"):
+        out.append(_issue("local_rules_altered", STOP,
+                          "the local rules in the review state no longer match the hash recorded when they were frozen"))
+    submitter = pack.facts().get("submitted_by")
+    for r in snap["rules"]:
+        if not str(r.get("id", "")).startswith("LOC-"):
+            out.append(_issue("local_rule_not_additive", STOP, f"{r.get('id')!r} is not a LOC- rule", r.get("id")))
+        if not submitter or localrules._norm(r.get("approved_by")) == localrules._norm(submitter):
+            out.append(_issue("local_rule_approver_not_independent", STOP,
+                              f"{r['id']} was approved by {r.get('approved_by')!r}, who is the submitter or cannot be told apart from them",
+                              r["id"]))
+        if r.get("approved_date", "") > state["as_of"]:
+            out.append(_issue("local_rule_approved_after_review", STOP,
+                              f"{r['id']} approval date {r.get('approved_date')} is after the review date {state['as_of']}", r["id"]))
+    return out
+
+
 def deterministic(state: dict, pack: PackReader) -> list[dict]:
     return (check_completeness(state) + check_quotes(state, pack) + check_rules(state, pack)
-            + check_findings_cover(state, pack) + check_arithmetic(state))
+            + check_findings_cover(state, pack) + check_arithmetic(state) + check_local_rules(state, pack))
 
 
 # ----------------------------------------------------------- model checks (escalate only)
@@ -221,7 +248,7 @@ document name. "no_evidence" is valid when nothing addresses the criterion. Resp
 
 def llm_challenge(state: dict, pack: PackReader, llm: LLM) -> tuple[list[dict], int]:
     issues, n = [], 0
-    for area, crits in required_by_area(state["tier"]).items():
+    for area, crits in required_by_area(state["tier"], local_of(state)).items():
         items = [(c, state["results"][c.id]) for c in crits
                  if state["results"].get(c.id, {}).get("result") == "met"]
         if not items:
@@ -310,7 +337,7 @@ def llm_injection_scan(state: dict, pack: PackReader, llm: LLM) -> list[dict]:
 
 
 def pick_sample(state: dict, n: int) -> list[str]:
-    ids = sorted(c.id for c in required_for(state["tier"]))
+    ids = sorted(c.id for c in required_for(state["tier"], local_of(state)))
     rng = random.Random(f"{state['service_id']}:{state['rework_cycles']}:challenger")
     return sorted(rng.sample(ids, min(n, len(ids))))
 
@@ -318,7 +345,7 @@ def pick_sample(state: dict, n: int) -> list[str]:
 def llm_rereview(state: dict, pack: PackReader, llm: LLM, sample: list[str]) -> tuple[list[dict], list[dict]]:
     issues, detail = [], []
     eff = assurance.effective_results(state)
-    for area, crits in required_by_area(state["tier"]).items():
+    for area, crits in required_by_area(state["tier"], local_of(state)).items():
         subset = [c for c in crits if c.id in sample]
         if not subset:
             continue

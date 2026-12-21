@@ -13,7 +13,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import agents, assurance
-from .criteria import CRITERIA_BY_ID, required_by_area, required_for, tier_rank
+from . import localrules
+from .criteria import criterion_by_id, required_by_area, required_for, tier_rank
+from .localrules import local_of
 from .llm import LLM
 from .pack import PackReader
 
@@ -23,14 +25,16 @@ def _event(state: dict, event: str, **details) -> None:
                            "event": event, **details})
 
 
-def _gap_items(results: dict[str, dict], cross: list[dict]) -> list[dict]:
+def _gap_items(results: dict[str, dict], cross: list[dict], local=()) -> list[dict]:
     items = []
     for cid, r in results.items():
         if r["result"] != "met":
+            crit = criterion_by_id(cid, local)
             items.append({
                 "ref": agents.finding_ref("C", cid), "kind": "criterion", "id": cid,
                 "quotes": [c["quote"] for c in r["citations"]],
-                "description": f"{CRITERIA_BY_ID[cid].text} -> {r['result']}. {r['reasoning']}".strip(),
+                "blocking": crit.blocking, "local_source": crit.source if crit.local else None,
+                "description": f"{crit.text} -> {r['result']}. {r['reasoning']}".strip(),
             })
     for f in cross:
         items.append({
@@ -50,7 +54,7 @@ def _assign_ids(state: dict, new_findings: list[dict]) -> None:
 
 def gate(state: dict) -> dict:
     """Review-complete gate. A pack with an open blocking finding cannot pass it."""
-    required = {c.id for c in required_for(state["tier"])}
+    required = {c.id for c in required_for(state["tier"], local_of(state))}
     missing = sorted(required - set(state["results"]))
     open_f = [f for f in state["findings"] if f["status"] == "open"]
     blocking = [f["id"] for f in open_f if f["blocking"]]
@@ -64,21 +68,31 @@ def gate(state: dict) -> dict:
 
 
 def run_review(pack_path: str | Path, tier: str, llm: LLM, as_of: date,
-               tier_confirmed_by: str, recommendation: dict | None = None) -> dict:
-    """Full review of a pack at a HUMAN-CONFIRMED tier."""
+               tier_confirmed_by: str, recommendation: dict | None = None,
+               local_rules: str | Path | None = None) -> dict:
+    """Full review of a pack at a HUMAN-CONFIRMED tier.
+
+    `local_rules` is an optional file of an organisation's own approved rules. It is validated
+    (LocalRulesError if refused) and frozen into the state; see localrules.py."""
     tier_rank(tier)  # validates
     pack = PackReader(pack_path)
     facts = pack.facts()
+    snapshot = localrules.load(local_rules, facts["submitted_by"], as_of) if local_rules else None
     state = {
         "service_id": facts["service_id"], "service_name": facts["service_name"],
         "pack": str(pack_path), "as_of": as_of.isoformat(), "tier": tier,
         "tier_confirmed_by": tier_confirmed_by, "tier_recommendation": recommendation,
         "file_hashes": pack.hashes(), "results": {}, "cross_findings": [], "findings": [],
         "next_finding": 0, "rework_cycles": 0, "audit": [], "llm_calls": [],
+        "local_rules": snapshot,
     }
     _event(state, "review_started", tier=tier, tier_confirmed_by=tier_confirmed_by)
+    if snapshot:
+        _event(state, "local_rules_applied", file=snapshot["file"], rules=len(snapshot["rules"]),
+               file_sha256=snapshot["file_sha256"], rules_sha256=snapshot["rules_sha256"])
+    local = local_of(state)
 
-    for area, crits in required_by_area(tier).items():
+    for area, crits in required_by_area(tier, local).items():
         for r in agents.review_area(area, crits, pack, llm):
             state["results"][r["criterion_id"]] = r
     _event(state, "evidence_reviewed", criteria=len(state["results"]))
@@ -86,7 +100,7 @@ def run_review(pack_path: str | Path, tier: str, llm: LLM, as_of: date,
     state["cross_findings"] = agents.cross_check(pack, llm)
     _event(state, "cross_checked", findings=len(state["cross_findings"]))
 
-    items = _gap_items(state["results"], state["cross_findings"])
+    items = _gap_items(state["results"], state["cross_findings"], local)
     _assign_ids(state, agents.draft_findings(items, pack, llm, as_of))
     _event(state, "findings_drafted", findings=len(state["findings"]), sent=False)
 
@@ -110,14 +124,15 @@ def rework(state: dict, pack_path: str | Path, llm: LLM, as_of: date) -> dict:
     state["as_of"] = as_of.isoformat()
     _event(state, "rework_started", cycle=state["rework_cycles"], changed_files=sorted(changed))
 
-    required_ids = {c.id for c in required_for(state["tier"])}
+    local = local_of(state)   # frozen at review time: rework never re-reads the rules file
+    required_ids = {c.id for c in required_for(state["tier"], local)}
     open_criteria = {f["check"] for f in state["findings"]
                      if f["status"] == "open" and f["kind"] == "criterion"}
     cited_changed = {cid for cid, r in state["results"].items()
                      if any(c["file"] in changed for c in r["citations"])}
     to_review = (open_criteria | cited_changed) & required_ids
 
-    for area, crits in required_by_area(state["tier"]).items():
+    for area, crits in required_by_area(state["tier"], local).items():
         subset = [c for c in crits if c.id in to_review]
         if subset:
             for r in agents.review_area(area, subset, pack, llm):
@@ -125,7 +140,7 @@ def rework(state: dict, pack_path: str | Path, llm: LLM, as_of: date) -> dict:
     _event(state, "changed_items_rereviewed", criteria=sorted(to_review))
 
     state["cross_findings"] = agents.cross_check(pack, llm)
-    items = {i["ref"]: i for i in _gap_items(state["results"], state["cross_findings"])}
+    items = {i["ref"]: i for i in _gap_items(state["results"], state["cross_findings"], local)}
 
     for f in state["findings"]:
         if f["status"] != "open":

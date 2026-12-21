@@ -12,7 +12,8 @@ import random
 from datetime import date
 
 from . import assurance, challenger as chal
-from .criteria import CRITERIA_BY_ID
+from .criteria import criterion_by_id, tier_rank
+from .localrules import local_of
 from .llm import LLM
 from .pack import PackReader
 
@@ -39,7 +40,8 @@ def spot_check_sample(state: dict, n: int = 5) -> list[dict]:
     met = sorted(cid for cid, r in state["results"].items() if r["result"] == "met")
     rng = random.Random(f"{state['service_id']}:{state['rework_cycles']}")
     picks = sorted(rng.sample(met, min(n, len(met))))
-    return [{"criterion": cid, "text": CRITERIA_BY_ID[cid].text,
+    local = local_of(state)
+    return [{"criterion": cid, "text": criterion_by_id(cid, local).text,
              "citations": state["results"][cid]["citations"]} for cid in picks]
 
 
@@ -107,6 +109,18 @@ def _challenger_view(state: dict, report: dict | None) -> dict:
             "outcome": report["outcome"]}
 
 
+def _local_rules_view(state: dict) -> dict | None:
+    snap = state.get("local_rules")
+    if not snap:
+        return None
+    res = state["results"]
+    return {"organisation": snap["organisation"], "file": snap["file"], "sha256": snap["file_sha256"][:12],
+            "rules": [{"id": r["id"], "text": r["text"], "source": r["source"], "blocking": r["blocking"],
+                       "approved_by": r["approved_by"], "approver_role": r["approver_role"],
+                       "approved_date": r["approved_date"], "result": res.get(r["id"], {}).get("result", "not reviewed")}
+                      for r in snap["rules"] if tier_rank(r["min_tier"]) <= tier_rank(state["tier"])]}
+
+
 def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None,
           challenger_report: dict | None = None) -> dict:
     r = assurance.rollup(state)
@@ -124,6 +138,7 @@ def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None,
         "dismissed": [f for f in state["findings"] if f["status"] == "dismissed"],
         "freshness": assurance.freshness(pack, as_of), "trend": assurance.trend(state),
         "spot_check": spot_check_sample(state),
+        "local_rules": _local_rules_view(state),
         "challenger": _challenger_view(state, challenger_report),
         "limits": LIMITS,
     }
@@ -191,6 +206,16 @@ def render_markdown(d: dict) -> str:
         L.append("")
     if d["narrative"]["approver_questions"]:
         L += ["## Questions for the onboarding team", ""] + [f"- {q}" for q in d["narrative"]["approver_questions"]] + [""]
+    if d.get("local_rules"):
+        lr = d["local_rules"]
+        L += [f"## Local rules applied ({len(lr['rules'])}, in addition to the standard criteria)", "",
+              f"From {lr['organisation'] or 'the organisation'}, file `{lr['file']}` (sha256 {lr['sha256']}…). "
+              "Each was approved by a named person independent of this launch.", ""]
+        for r in lr["rules"]:
+            L.append(f"- **{r['id']}** [{r['result']}] {r['text']} Source: {r['source']}. "
+                     f"Approved by {r['approved_by']} ({r['approver_role']}), {r['approved_date']}. "
+                     f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}")
+        L.append("")
     L += ["## Spot-check sample (audit these by hand)", ""]
     for s in d["spot_check"]:
         q = s["citations"][0] if s["citations"] else {"file": "-", "quote": "-"}
@@ -265,6 +290,14 @@ def render_html(d: dict) -> str:
             ["As of", "Event", "Cycle", "Status", "Score", "Blocking", "Non-blocking"],
             [[t["as_of"], t["event"], t["cycle"], t["overall"], f"{t['score']:.0%}", t["open_blocking"],
               t["open_non_blocking"]] for t in d["trend"]]))
+    if d.get("local_rules"):
+        lr = d["local_rules"]
+        parts.append(f"<h2>Local rules applied ({len(lr['rules'])}, in addition to the standard criteria)</h2>"
+                     f"<p>From {e(lr['organisation'] or 'the organisation')}, file {e(lr['file'])}. "
+                     "Each was approved by a named person independent of this launch.</p><ul>" + "".join(
+            f"<li><b>{e(r['id'])}</b> [{e(r['result'])}] {e(r['text'])} Source: {e(r['source'])}. "
+            f"Approved by {e(r['approved_by'])} ({e(r['approver_role'])}), {e(r['approved_date'])}. "
+            f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}</li>" for r in lr["rules"]) + "</ul>")
     parts.append("<h2>Spot-check sample (audit by hand)</h2><ul>" + "".join(
         f"<li>&#9744; <b>{e(s['criterion'])}</b> {e(s['text'])}"
         + (f" &mdash; <code>{e(s['citations'][0]['file'])}</code>: &ldquo;{e(s['citations'][0]['quote'])}&rdquo;"

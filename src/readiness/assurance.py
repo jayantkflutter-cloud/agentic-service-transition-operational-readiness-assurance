@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from .criteria import AREA_NAMES, CRITERIA_BY_ID, required_by_area, required_for
+from .criteria import AREA_NAMES, required_by_area, required_for
+from .localrules import local_of
 from .pack import PackReader
 
 READY, GAPS, NOT_READY = "Ready", "Ready with gaps", "Not ready"
@@ -33,7 +34,7 @@ def effective_results(state: dict) -> dict[str, str]:
     dismissed = {f["check"] for f in state["findings"]
                  if f["kind"] == "criterion" and f["status"] == "dismissed"}
     out = {}
-    for c in required_for(state["tier"]):
+    for c in required_for(state["tier"], local_of(state)):
         r = state["results"].get(c.id)
         res = r["result"] if r else "no_evidence"
         out[c.id] = ("risk_accepted" if res != "met" and c.id in accepted
@@ -45,7 +46,7 @@ def rollup(state: dict) -> dict:
     eff = effective_results(state)
     open_crit = {f["check"]: f for f in _open(state, "criterion")}
     areas = {}
-    for area, crits in required_by_area(state["tier"]).items():
+    for area, crits in required_by_area(state["tier"], local_of(state)).items():
         ok = sum(1 for c in crits if eff[c.id] in SATISFIED)
         blocking, non_blocking = [], []
         for c in crits:
