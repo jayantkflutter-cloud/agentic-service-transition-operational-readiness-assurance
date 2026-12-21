@@ -84,8 +84,9 @@ def _cmd_run_submission(a: argparse.Namespace) -> int:
     print(f"Tool commit: {tool['commit'] or 'unknown'}"
           + (f"  (MODIFIED: {', '.join(tool['modified_files'])})" if tool["modified_files"] else ""))
     if not a.yes:
-        print("Dry run only. A real run makes model calls on your subscription or API account "
-              "(usually a few dozen; the exact number is printed after). Re-run with --yes to go.")
+        print("Dry run only. A real run makes model calls on your subscription or API account: "
+              "20 for one Medium-tier pack when measured once (9 review + 11 Challenger); a High-tier pack "
+              "has more criteria, so expect more. The exact number is printed after. Re-run with --yes to go.")
         return 0
     llm = make_llm()
     ch_llm = None if a.no_challenger_model else make_llm("READINESS_CHALLENGER_MODEL")

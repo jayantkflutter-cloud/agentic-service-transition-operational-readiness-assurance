@@ -25,7 +25,9 @@ named in the issue, and post the raw result.
        --expect-commit COMMIT --key-hash SHA256_FROM_THE_ISSUE --yes
    ```
 
-   This makes model calls (the number is printed afterwards) on your subscription or API account.
+   This makes model calls on your subscription or API account. One Medium-tier pack made 20 (9 review,
+   11 Challenger) when measured once, and a High-tier pack has more criteria so expect more. The exact
+   number, and how many answers came from the cache, is printed afterwards and written into the result.
 6. Read `runs/submissions/NAME/RESULT.md` yourself, then post it to the issue as it is.
    Do not edit the findings. If something looks wrong, say so in a separate comment.
 7. The tester reveals their key. Score it together, then add the result to `docs/EVALUATION.md`.
