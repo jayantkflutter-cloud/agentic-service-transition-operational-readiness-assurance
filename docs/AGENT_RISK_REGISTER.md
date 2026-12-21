@@ -2,7 +2,7 @@
 
 Risks and limits of the agents themselves, organised by the Govern, Map, Measure, Manage functions of the NIST AI RMF (this write-up is **aligned with** that framework; no certification is claimed).
 
-Version 0.6 (see the review log), first drafted 2026-12-19. Owner: Jayant Kumar (the human operator). Next review: after the first live evaluation, and after any change to a prompt version, the model, or the criteria.
+Version 0.7 (see the review log), first drafted 2026-12-19. Owner: Jayant Kumar (the human operator). Next review: after the first live evaluation, and after any change to a prompt version, the model, or the criteria.
 
 **Read this first.** The likelihood and impact ratings below are first-draft judgements, not measurements. Three small live rounds have been run (Sonnet 5.5, 8 invented packs, 28 planted flaws; see [`EVALUATION.md`](EVALUATION.md)). The first 21 were all found; the harder pack missed 2 of 7. The sample is too small to call any control proven; controls marked *offline-tested* were otherwise proven only against a scripted fake model.
 
