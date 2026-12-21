@@ -9,7 +9,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import agents, assurance, challenger, decision, evaluation, localrules, pipeline
+from . import agents, assurance, challenger, decision, evaluation, localrules, pipeline, submission
 from .criteria import TIERS
 from .llm import make_llm
 from .pack import PackReader
@@ -63,6 +63,44 @@ def _cmd_review(a: argparse.Namespace) -> int:
     out = pipeline.save_state(state, a.out or Path("runs") / state["service_id"] / "review.json")
     _summary(state)
     print(f"State saved to {out}")
+    return 0
+
+
+def _cmd_run_submission(a: argparse.Namespace) -> int:
+    """Run an outside tester's pack once, unmodified, and write the result to publish."""
+    try:
+        files, ignored, warnings = submission.collect(a.pack)
+        tool = submission.tool_info()
+        submission.check_tool(tool, a.expect_commit, a.allow_modified_tool)
+    except submission.SubmissionError as e:
+        print(f"Refused, nothing was sent to a model.\n{e}", file=sys.stderr)
+        return 2
+    kb = sum(len(t.encode("utf-8")) for t in files.values()) / 1024
+    print(f"Pack OK: {len(files)} files, {kb:.0f} KB, sha256 {submission.pack_hash(files)[:16]}...")
+    for w in warnings:
+        print(f"  warning: {w}", file=sys.stderr)
+    if ignored:
+        print(f"  ignored: {', '.join(ignored)}")
+    print(f"Tool commit: {tool['commit'] or 'unknown'}"
+          + (f"  (MODIFIED: {', '.join(tool['modified_files'])})" if tool["modified_files"] else ""))
+    if not a.yes:
+        print("Dry run only. A real run makes model calls on your subscription or API account "
+              "(usually a few dozen; the exact number is printed after). Re-run with --yes to go.")
+        return 0
+    llm = make_llm()
+    ch_llm = None if a.no_challenger_model else make_llm("READINESS_CHALLENGER_MODEL")
+    try:
+        s = submission.run(a.pack, a.out, llm, ch_llm, tier=a.tier, as_of=_today(a.as_of),
+                           local_rules=a.local_rules, key_hash=a.key_hash, expect_commit=a.expect_commit,
+                           allow_modified=a.allow_modified_tool, sample=a.sample, tool=tool)
+    except (submission.SubmissionError, localrules.LocalRulesError) as e:
+        print(f"Refused.\n{e}", file=sys.stderr)
+        return 2
+    d = s["decision"]
+    print(f"Recommendation (computed by rules): {d['recommendation']}  [{d['overall']}]")
+    print(f"Challenger: {s['report']['outcome'].upper()}   findings: {len(s['state']['findings'])}   "
+          f"model calls (review): {s['calls']['review_calls']}")
+    print(f"Result to post (not yet scored): {Path(a.out) / 'RESULT.md'}")
     return 0
 
 
@@ -283,6 +321,22 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out")
     s.add_argument("--local-rules", help="JSON file of your organisation's own approved rules (see docs/local-rules.md)")
     s.set_defaults(fn=_cmd_review)
+
+    s = sub.add_parser("run-submission", help="run an outside tester's pack once, unmodified, and write the result to post")
+    s.add_argument("pack", help="a folder of .md files or a .zip of them")
+    s.add_argument("--out", required=True, help="a new folder for this run's results")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--tier", choices=TIERS, help="the risk tier you confirm")
+    g.add_argument("--accept-recommended-tier", action="store_true", help="you confirm the tier intake recommends")
+    s.add_argument("--expect-commit", help="refuse to run unless the tool is at this commit (the one named in the issue)")
+    s.add_argument("--key-hash", help="the SHA-256 the tester posted for their sealed answer key (recorded in the result)")
+    s.add_argument("--local-rules", help="optional local rules file (see docs/local-rules.md)")
+    s.add_argument("--allow-modified-tool", action="store_true", help="run even if src/ has uncommitted changes (the result will say so)")
+    s.add_argument("--no-challenger-model", action="store_true", help="Challenger code checks only")
+    s.add_argument("--sample", type=int, default=5)
+    s.add_argument("--as-of")
+    s.add_argument("--yes", action="store_true", help="really run: this makes model calls that cost subscription use or money")
+    s.set_defaults(fn=_cmd_run_submission)
 
     s = sub.add_parser("rework", help="re-review changed items after the onboarding team resubmits")
     s.add_argument("pack")

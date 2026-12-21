@@ -23,6 +23,8 @@ New to the project? The [click-through walkthrough](https://jayantkflutter-cloud
 4. **I run the tool once**, on the commit named in the issue, with no changes, and post exactly what it found: tier chosen, criterion results, findings, recommendation, and what the independent Challenger said.
 5. **You reveal your key** in a comment. We score it together against your key. I publish the result in [`docs/EVALUATION.md`](docs/EVALUATION.md), misses and false alarms included, and credit you if you want to be credited.
 
+I run it with one command (`readiness run-submission`, described in [`docs/running-submissions.md`](docs/running-submissions.md)). It reads your zip safely, refuses to run if the tool has uncommitted changes or is on a different commit from the one in your issue, and writes the result with the commit recorded, so you can check the promise.
+
 I will not change the tool before your pack has been scored. If your pack exposes a weakness I fix it afterwards, and your original result stays published as it was.
 
 ## What would be most useful to try
