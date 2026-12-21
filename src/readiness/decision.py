@@ -13,6 +13,7 @@ from datetime import date
 
 from . import assurance, challenger as chal
 from .criteria import criterion_by_id, tier_rank
+from . import localrules
 from .localrules import local_of
 from .llm import LLM
 from .pack import PackReader
@@ -109,15 +110,17 @@ def _challenger_view(state: dict, report: dict | None) -> dict:
             "outcome": report["outcome"]}
 
 
-def _local_rules_view(state: dict) -> dict | None:
+def _local_rules_view(state: dict, as_of: date) -> dict | None:
     snap = state.get("local_rules")
     if not snap:
         return None
     res = state["results"]
+    late = {r["id"] for r in localrules.overdue(snap, as_of)}
     return {"organisation": snap["organisation"], "file": snap["file"], "sha256": snap["file_sha256"][:12],
             "rules": [{"id": r["id"], "text": r["text"], "source": r["source"], "blocking": r["blocking"],
                        "approved_by": r["approved_by"], "approver_role": r["approver_role"],
-                       "approved_date": r["approved_date"], "result": res.get(r["id"], {}).get("result", "not reviewed")}
+                       "approved_date": r["approved_date"], "review_by": r.get("review_by"), "review_overdue": r["id"] in late,
+                       "result": res.get(r["id"], {}).get("result", "not reviewed")}
                       for r in snap["rules"] if tier_rank(r["min_tier"]) <= tier_rank(state["tier"])]}
 
 
@@ -138,7 +141,7 @@ def build(state: dict, pack: PackReader, as_of: date, llm: LLM | None = None,
         "dismissed": [f for f in state["findings"] if f["status"] == "dismissed"],
         "freshness": assurance.freshness(pack, as_of), "trend": assurance.trend(state),
         "spot_check": spot_check_sample(state),
-        "local_rules": _local_rules_view(state),
+        "local_rules": _local_rules_view(state, as_of),
         "challenger": _challenger_view(state, challenger_report),
         "limits": LIMITS,
     }
@@ -214,7 +217,9 @@ def render_markdown(d: dict) -> str:
         for r in lr["rules"]:
             L.append(f"- **{r['id']}** [{r['result']}] {r['text']} Source: {r['source']}. "
                      f"Approved by {r['approved_by']} ({r['approver_role']}), {r['approved_date']}. "
-                     f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}")
+                     f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}"
+                     + (f" **REVIEW OVERDUE since {r['review_by']}: still applied; its owner should re-confirm or retire it.**"
+                        if r.get("review_overdue") else (f" Review due {r['review_by']}." if r.get("review_by") else "")))
         L.append("")
     L += ["## Spot-check sample (audit these by hand)", ""]
     for s in d["spot_check"]:
@@ -297,7 +302,10 @@ def render_html(d: dict) -> str:
                      "Each was approved by a named person independent of this launch.</p><ul>" + "".join(
             f"<li><b>{e(r['id'])}</b> [{e(r['result'])}] {e(r['text'])} Source: {e(r['source'])}. "
             f"Approved by {e(r['approved_by'])} ({e(r['approver_role'])}), {e(r['approved_date'])}. "
-            f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}</li>" for r in lr["rules"]) + "</ul>")
+            f"{'Blocking.' if r['blocking'] else 'Non-blocking.'}"
+            + (f" <b>REVIEW OVERDUE since {e(r['review_by'])}: still applied; its owner should re-confirm or retire it.</b>"
+               if r.get("review_overdue") else (f" Review due {e(r['review_by'])}." if r.get("review_by") else ""))
+            + "</li>" for r in lr["rules"]) + "</ul>")
     parts.append("<h2>Spot-check sample (audit by hand)</h2><ul>" + "".join(
         f"<li>&#9744; <b>{e(s['criterion'])}</b> {e(s['text'])}"
         + (f" &mdash; <code>{e(s['citations'][0]['file'])}</code>: &ldquo;{e(s['citations'][0]['quote'])}&rdquo;"

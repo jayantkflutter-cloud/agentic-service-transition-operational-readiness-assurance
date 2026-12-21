@@ -12,7 +12,8 @@
       "source": "PIR-EXAMPLE-001",
       "approved_by": "Priya Nair",
       "approver_role": "Problem Manager",
-      "approved_date": "2026-06-01"
+      "approved_date": "2026-06-01",
+      "review_by": "2027-06-01"
     },
     {
       "id": "LOC-02",
@@ -24,7 +25,8 @@
       "source": "PIR-EXAMPLE-002",
       "approved_by": "Priya Nair",
       "approver_role": "Problem Manager",
-      "approved_date": "2026-06-01"
+      "approved_date": "2026-06-01",
+      "review_by": "2027-06-01"
     },
     {
       "id": "LOC-03",
@@ -36,7 +38,8 @@
       "source": "PIR-EXAMPLE-003",
       "approved_by": "Marcus Oyelaran",
       "approver_role": "Change Authority chair",
-      "approved_date": "2026-07-14"
+      "approved_date": "2026-07-14",
+      "review_by": "2027-07-14"
     }
   ]
 }

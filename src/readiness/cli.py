@@ -61,6 +61,9 @@ def _cmd_review(a: argparse.Namespace) -> int:
         print(f"Local rules refused, nothing was reviewed.\n{e}", file=sys.stderr)
         return 2
     out = pipeline.save_state(state, a.out or Path("runs") / state["service_id"] / "review.json")
+    for r in localrules.overdue(state.get("local_rules"), _today(a.as_of)):
+        print(f"warning: local rule {r['id']} is past its review date ({r['review_by']}). It is still applied; "
+              "its owner should re-confirm or retire it.", file=sys.stderr)
     _summary(state)
     print(f"State saved to {out}")
     return 0

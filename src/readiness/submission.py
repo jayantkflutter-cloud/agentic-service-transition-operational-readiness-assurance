@@ -28,7 +28,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from . import agents, challenger, decision, pipeline
+from . import agents, challenger, decision, localrules, pipeline
 from .llm import LLM
 from .pack import SUBMISSION, PackReader
 
@@ -229,7 +229,9 @@ def render_result(s: dict) -> str:
     unverified = "" if tool["verified"] else "\n> The tool's commit could not be verified (not a git checkout).\n"
     kh = (f"The tester sealed their answer key with SHA-256 `{s['key_hash']}`." if s["key_hash"]
           else "No sealed-key hash was recorded for this run.")
-    local = (f"\nLocal rules applied: {len(st['local_rules']['rules'])} from `{md_safe(st['local_rules']['file'], 60)}`.\n"
+    late = [r["id"] for r in localrules.overdue(st.get("local_rules"), date.fromisoformat(st["as_of"]))]
+    local = (f"\nLocal rules applied: {len(st['local_rules']['rules'])} from `{md_safe(st['local_rules']['file'], 60)}`."
+             + (f" Past their review date, still applied: {', '.join(late)}." if late else "") + "\n"
              if st.get("local_rules") else "")
     return f"""# Challenge result: {md_safe(st['service_name'], 100)} ({md_safe(st['service_id'], 40)})
 

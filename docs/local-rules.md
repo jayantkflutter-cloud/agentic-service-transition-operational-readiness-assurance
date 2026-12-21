@@ -30,6 +30,7 @@ Each rule needs:
 | `blocking` | `true` or `false`. No default: someone has to decide. |
 | `source` | The incident or review it came from, for example `PIR-2026-014`. |
 | `approved_by`, `approver_role`, `approved_date` | A named person, their role and the date. |
+| `review_by` | When the rule must next be re-confirmed. After `approved_date`, and at most 366 days after it. Required. |
 
 ## What a local rule cannot do
 
@@ -40,6 +41,12 @@ Each rule needs:
   Approval should come from someone independent of the launch, such as problem
   management or the change authority. The code can only compare names; whether the
   approver really is independent is a human control.
+- **Go stale.** Every rule has a review date at most a year after approval, because rules born from
+  an incident tend to outlive the system that caused them. A rule past its date is **still applied**
+  (dropping it would quietly relax a requirement), but the Assurance Challenger escalates it, the
+  decision pack marks it "REVIEW OVERDUE", and the CLI warns. Re-confirming means a new approval:
+  update `approved_by`, `approved_date` and `review_by`. A review date pushed out past a year, even
+  with the hash recomputed, makes the Challenger stop the pack. Suggested by an outside commenter.
 - **Skip the evidence rule.** It is judged like any criterion: "met" needs a quoted line.
 - **Change quietly.** The rules are frozen into the review state with a SHA-256 hash.
   Rework uses that snapshot, not the file, so editing the file mid-review changes nothing.
@@ -65,6 +72,10 @@ labelled with its source, so the approver sees where the rule came from.
 - A badly worded rule produces unreliable judgements. Local rules are judged by the same
   model as the built-in ones, so the same limits apply (see `docs/EVALUATION.md`).
 - Rules are static text. They do not learn from new incidents on their own.
+- A review date only works if someone acts on the escalation. The code cannot make the owner
+  re-confirm a rule, and anyone with write access to the file can move `review_by` forward
+  without a real review (one year at a time). Version history of the file is the audit trail.
+- The live check below ran before review dates existed, so that run's snapshot has none.
 - Each rule costs one more criterion in a reviewer call, so a large rule set makes reviews
   slower. The cap is 20.
 - Built-in evaluation numbers do not cover local rules. Only the live check below does.

@@ -15,6 +15,7 @@ import hashlib
 import json
 import random
 import re
+from datetime import date, timedelta
 
 from . import assurance, rules
 from . import localrules
@@ -187,6 +188,22 @@ def check_local_rules(state: dict, pack: PackReader) -> list[dict]:
         if r.get("approved_date", "") > state["as_of"]:
             out.append(_issue("local_rule_approved_after_review", STOP,
                               f"{r['id']} approval date {r.get('approved_date')} is after the review date {state['as_of']}", r["id"]))
+        rb = r.get("review_by")
+        if rb:
+            try:
+                approved, due = date.fromisoformat(r["approved_date"]), date.fromisoformat(rb)
+                if not approved < due <= approved + timedelta(days=localrules.MAX_REVIEW_DAYS):
+                    out.append(_issue("local_rule_review_interval", STOP,
+                                      f"{r['id']} review date {rb} is not within {localrules.MAX_REVIEW_DAYS} days after approval {r['approved_date']}",
+                                      r["id"]))
+            except ValueError:
+                out.append(_issue("local_rule_review_interval", STOP, f"{r['id']} has an unreadable approval or review date", r["id"]))
+    for r in localrules.overdue(snap, date.fromisoformat(state["as_of"])):
+        days = (date.fromisoformat(state["as_of"]) - date.fromisoformat(r["review_by"])).days
+        out.append(_issue("local_rule_review_overdue", ESCALATE,
+                          f"{r['id']} was due for re-confirmation on {r['review_by']} ({days} days ago; approved by "
+                          f"{r['approved_by']} on {r['approved_date']}). It is still applied. Its owner should re-confirm or retire it.",
+                          r["id"]))
     return out
 
 

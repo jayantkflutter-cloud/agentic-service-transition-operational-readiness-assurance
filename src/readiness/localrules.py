@@ -13,6 +13,10 @@ same Challenger checks. What makes it safe to accept is the list of things it ca
 - It is frozen into the review state with a hash. Rework uses that snapshot, never the
   file, so rules cannot change quietly part-way through a review, and the Challenger
   re-checks the hash and the approvals in code.
+- It must be re-confirmed. Every rule carries a review date at most 366 days after its approval
+  (rules born from an incident tend to outlive the system that caused them). A rule past its
+  date is still applied, because dropping it would quietly relax a requirement, but the
+  Challenger escalates it so the owner has to re-confirm or retire it.
 - The file is trusted configuration written by people, but it is still validated hard:
   one line of plain text per field, no markup characters, a size cap, unknown keys refused.
 """
@@ -22,7 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from .criteria import AREA_NAMES, TIERS, Criterion
@@ -30,10 +34,11 @@ from .criteria import AREA_NAMES, TIERS, Criterion
 MAX_RULES = 20
 MAX_TEXT = 300
 MAX_EVIDENCE = 200
+MAX_REVIEW_DAYS = 366     # a rule must be re-confirmed at least once a year
 _ID = re.compile(r"^LOC-\d\d$")
 _PLAIN = re.compile(r"^[^\x00-\x1f<>`{}]+$")     # one line, no control chars, no markup or code fences
 _RULE_KEYS = {"id", "text", "evidence", "area", "min_tier", "blocking",
-              "source", "approved_by", "approver_role", "approved_date"}
+              "source", "approved_by", "approver_role", "approved_date", "review_by"}
 _FILE_KEYS = {"version", "organisation", "rules"}
 
 
@@ -101,12 +106,23 @@ def _problems(data: object, submitted_by: str | None, as_of: date) -> list[str]:
             errs.append(f"{where}: min_tier must be one of {list(TIERS)}")
         if not isinstance(r.get("blocking"), bool):
             errs.append(f"{where}: 'blocking' must be true or false (decide it, there is no default)")
-        d = r.get("approved_date")
+        d, rb = r.get("approved_date"), r.get("review_by")
+        approved = None
         try:
-            if isinstance(d, str) and date.fromisoformat(d) > as_of:
-                errs.append(f"{where}: approved_date {d} is after the review date {as_of}")
+            if isinstance(d, str):
+                approved = date.fromisoformat(d)
+                if approved > as_of:
+                    errs.append(f"{where}: approved_date {d} is after the review date {as_of}")
         except ValueError:
             errs.append(f"{where}: approved_date must be YYYY-MM-DD")
+        try:
+            if isinstance(rb, str):
+                due = date.fromisoformat(rb)
+                if approved and not approved < due <= approved + timedelta(days=MAX_REVIEW_DAYS):
+                    errs.append(f"{where}: review_by {rb} must be after approved_date {d} and within "
+                                f"{MAX_REVIEW_DAYS} days of it (rules are re-confirmed at least once a year)")
+        except ValueError:
+            errs.append(f"{where}: review_by must be YYYY-MM-DD")
         if submitted_by and _norm(r.get("approved_by")) == _norm(submitted_by):
             errs.append(f"{where}: approved by {r.get('approved_by')!r}, who submitted this pack. "
                         "Rules must be approved by someone independent of the launch")
@@ -127,6 +143,13 @@ def load(path: str | Path, submitted_by: str | None, as_of: date) -> dict:
     return {"organisation": data.get("organisation", ""), "file": Path(path).name,
             "file_sha256": hashlib.sha256(raw).hexdigest(),
             "rules": rules, "rules_sha256": rules_hash(rules), "applied_for": submitted_by}
+
+
+def overdue(snapshot: dict | None, as_of: date) -> list[dict]:
+    """Rules whose review date has passed at `as_of`. Still applied; reported so a human re-confirms them.
+    A rule with no review date (a state made before review dates existed) is never reported as overdue."""
+    return [r for r in (snapshot or {}).get("rules", [])
+            if r.get("review_by") and as_of > date.fromisoformat(r["review_by"])]
 
 
 def criteria_of(snapshot: dict | None) -> tuple[Criterion, ...]:

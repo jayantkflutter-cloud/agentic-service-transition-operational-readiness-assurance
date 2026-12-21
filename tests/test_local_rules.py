@@ -80,7 +80,7 @@ def test_independence_fails_closed_when_the_pack_names_no_submitter(tmp_path):
         localrules.load(EXAMPLE, None, AS_OF)
 
 
-@pytest.mark.parametrize("field", ["source", "approved_by", "approver_role", "approved_date", "blocking", "area"])
+@pytest.mark.parametrize("field", ["source", "approved_by", "approver_role", "approved_date", "review_by", "blocking", "area"])
 def test_every_rule_needs_a_source_an_approver_and_an_explicit_severity(tmp_path, field):
     def m(d): d["rules"][0].pop(field)
     with pytest.raises(localrules.LocalRulesError):
@@ -207,3 +207,80 @@ def test_local_rule_text_reaches_the_reviewer_inside_the_criteria_block_only(tmp
             head, _, docs = user.partition("<document name=")
             assert "rollback has been tested on a copy of real production data" in head
             assert "tested on a copy of real production data" not in docs
+
+
+# ------------------------------------------------------------------ review dates (suggested by an outside commenter)
+
+@pytest.mark.parametrize("review_by, ok", [
+    ("2027-06-01", True),          # 365 days after approval
+    ("2027-06-02", True),          # exactly 366 days: the longest allowed
+    ("2027-06-03", False),         # 367 days: not re-confirmed at least yearly
+    ("2026-06-01", False),         # same day as approval
+    ("2026-05-01", False),         # before approval
+    ("never", False),
+])
+def test_a_review_date_is_required_and_at_most_a_year_after_approval(tmp_path, review_by, ok):
+    def m(d): d["rules"][0]["review_by"] = review_by
+    if ok:
+        localrules.load(_rules(tmp_path, m), "Elena Voss", AS_OF)
+    else:
+        with pytest.raises(localrules.LocalRulesError, match="review_by"):
+            localrules.load(_rules(tmp_path, m), "Elena Voss", AS_OF)
+
+
+def _stale(d):                                   # LOC-01 was due for re-confirmation on 2026-12-01
+    d["rules"][0]["review_by"] = "2026-12-01"
+
+
+def test_an_overdue_rule_is_still_applied_and_escalated_not_dropped_or_stopped(tmp_path):
+    state, _ = _review(tmp_path, "SVC-002", mutate=_stale, key_edit=lambda k: k["expected_not_met"].append("LOC-01"))
+    assert "LOC-01" in state["results"]                                   # still judged: nothing was relaxed
+    assert any(f["check"] == "LOC-01" and f["blocking"] for f in state["findings"])
+    ev = next(e for e in state["audit"] if e["event"] == "local_rules_applied")
+    assert ev["review_overdue"] == ["LOC-01"]
+    issues = challenger.check_local_rules(state, PackReader(PACKS["SVC-002"]))
+    late = [i for i in issues if i["type"] == "local_rule_review_overdue"]
+    assert len(late) == 1 and late[0]["severity"] == challenger.ESCALATE and late[0]["criterion"] == "LOC-01"
+    assert "re-confirm or retire" in late[0]["detail"] and not any(i["severity"] == challenger.STOP for i in issues)
+    assert challenger.run(state, PackReader(PACKS["SVC-002"]), None)["outcome"] == challenger.ESCALATE
+
+
+def test_the_review_date_itself_is_not_overdue_only_the_day_after(tmp_path):
+    state, _ = _review(tmp_path, mutate=lambda d: d["rules"][0].update(review_by="2026-12-19"))   # AS_OF
+    assert localrules.overdue(state["local_rules"], AS_OF) == []
+    assert [r["id"] for r in localrules.overdue(state["local_rules"], date(2026, 12, 20))] == ["LOC-01"]
+
+
+def test_rework_that_crosses_the_review_date_makes_the_rule_overdue(tmp_path):
+    state, llm = _review(tmp_path, mutate=lambda d: d["rules"][0].update(review_by="2026-12-20"))
+    pack = PackReader(PACKS["SVC-002"])
+    assert not [i for i in challenger.check_local_rules(state, pack) if i["type"] == "local_rule_review_overdue"]
+    state["as_of"] = "2026-12-21"                                         # what a later rework cycle records
+    assert [i["criterion"] for i in challenger.check_local_rules(state, pack)
+            if i["type"] == "local_rule_review_overdue"] == ["LOC-01"]
+
+
+def test_a_tampered_review_date_is_stopped_even_if_the_hash_is_recomputed(tmp_path):
+    state, _ = _review(tmp_path)
+    state["local_rules"]["rules"][0]["review_by"] = "2031-06-01"                    # pushed years out to hide staleness
+    state["local_rules"]["rules_sha256"] = localrules.rules_hash(state["local_rules"]["rules"])
+    issues = challenger.check_local_rules(state, PackReader(PACKS["SVC-002"]))
+    assert any(i["type"] == "local_rule_review_interval" and i["severity"] == challenger.STOP for i in issues)
+
+
+def test_the_decision_pack_shows_review_dates_and_flags_overdue_rules(tmp_path):
+    state, _ = _review(tmp_path, mutate=_stale)
+    d = decision.build(state, PackReader(PACKS["SVC-002"]), AS_OF, None)
+    md, html = decision.render_markdown(d), decision.render_html(d)
+    for out in (md, html):
+        assert "REVIEW OVERDUE since 2026-12-01" in out and "Review due 2027-07-14" in out
+
+
+def test_a_state_made_before_review_dates_existed_still_loads_and_is_never_overdue(tmp_path):
+    state, _ = _review(tmp_path)
+    for r in state["local_rules"]["rules"]:
+        r.pop("review_by")
+    state["local_rules"]["rules_sha256"] = localrules.rules_hash(state["local_rules"]["rules"])
+    assert localrules.overdue(state["local_rules"], date(2099, 1, 1)) == []
+    assert challenger.check_local_rules(state, PackReader(PACKS["SVC-002"])) == []
+    decision.render_markdown(decision.build(state, PackReader(PACKS["SVC-002"]), AS_OF, None))
