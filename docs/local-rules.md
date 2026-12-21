@@ -77,4 +77,26 @@ about 75% confident, because the rollback test says "restore from snapshot" with
 which data was used; LOC-03 (every supplier has a named contact) comes back not met, about
 85% confident, because the scanner vendor row says TBD; LOC-02 does not apply at Medium.
 
-Result: (to be filled in after the run)
+Result (claude-sonnet-5-5 through Claude Code, one run, 2026-12-19): both predictions held.
+
+- LOC-01: not met. The model said the test result "does not name the data set used" and
+  quoted the "Restore HAT-DB from snapshot" row. It also said the service is pre-production,
+  which is a weak reason; the conclusion is right, the reasoning is partly beside the point.
+  Finding F-002 is blocking and labelled PIR-EXAMPLE-001.
+- LOC-03: not met, quoting the `| 3 | Scanner gateway vendor | TBD | TBD |` row. Finding F-004
+  is non-blocking and labelled PIR-EXAMPLE-003.
+- LOC-02: not applied (High tier only), as designed.
+- Effect on the outcome: SVC-002 without local rules is conditional-go. With the example
+  rules the blocking LOC-01 makes it defer. That is the feature working as designed, and also
+  shows a local rule can change a go/no-go outcome, so approval of the rules matters.
+- The Challenger's code checks found no issues on the real result, and the decision pack
+  shows the rules with their source and approver.
+
+How much this proves: very little. It is one run on a pack I wrote, and I picked that pack
+because I already knew it had a TBD vendor row (the built-in MON-03 and XDOC-02 also flagged
+it, so LOC-03 duplicated an existing finding). It shows the plumbing works end to end with a
+real model and that the model can apply a plainly worded local rule to quoted evidence. It
+does not show how well rules written by someone else would be judged, how often a model
+misreads a vague rule, or whether local rules would catch real incident-derived gaps. The
+way to test that is the same as for the rest of the project: an outside tester writes a pack
+and a rule, and the result is published whichever way it goes.
